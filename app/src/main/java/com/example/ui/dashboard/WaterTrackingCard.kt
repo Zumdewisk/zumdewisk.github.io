@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -35,11 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MacroWater
+import com.example.ui.util.triggerConfirmationHaptic
 import kotlin.math.roundToInt
 
 @Composable
@@ -48,9 +55,11 @@ fun WaterTrackingCard(
     targetMl: Int,
     onAddWater: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onUndoWater: (Int) -> Unit = {},
     steps: Long = 0L,
     workoutsCount: Int = 0
 ) {
+    val view = LocalView.current
     val safeTarget = targetMl.coerceAtLeast(1)
     val progress = (currentMl.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
     val percentage = ((currentMl.toFloat() / safeTarget.toFloat()) * 100f).roundToInt()
@@ -74,7 +83,7 @@ fun WaterTrackingCard(
         border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.28f))
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -86,7 +95,7 @@ fun WaterTrackingCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(MacroWater.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
@@ -95,14 +104,14 @@ fun WaterTrackingCard(
                             imageVector = Icons.Default.WaterDrop,
                             contentDescription = null,
                             tint = MacroWater,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
                             text = "Vattenintag",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -116,103 +125,159 @@ fun WaterTrackingCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MacroWater.copy(alpha = 0.14f)
                 ) {
                     Text(
                         text = "$percentage%",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MacroWater,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             LinearProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp),
+                    .height(7.dp),
                 color = MacroWater,
                 trackColor = MacroWater.copy(alpha = 0.14f),
                 strokeCap = StrokeCap.Round
             )
 
             if (smartAdvice.shouldRemind) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MacroWater.copy(alpha = 0.1f),
                     border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.25f))
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Text(
-                            text = smartAdvice.suggestionTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MacroWater
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = smartAdvice.suggestionMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "${smartAdvice.suggestionTitle}: ${smartAdvice.suggestionMessage}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
-                    onClick = { onAddWater(250) },
+                    onClick = {
+                        triggerConfirmationHaptic(view)
+                        onUndoWater(250)
+                    },
+                    enabled = currentMl > 0,
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .height(48.dp)
+                        .semantics { contentDescription = "Ångra eller ta bort 250 ml vatten" }
+                        .testTag("undo_water_250_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (currentMl > 0) MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Remove,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "250 ml",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        triggerConfirmationHaptic(view)
+                        onAddWater(250)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("add_water_250_button"),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.35f)),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.4f)),
                     colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MacroWater.copy(alpha = 0.08f),
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                         tint = MacroWater
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("250 ml", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "250 ml",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedButton(
-                    onClick = { onAddWater(500) },
+                    onClick = {
+                        triggerConfirmationHaptic(view)
+                        onAddWater(500)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("add_water_500_button"),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.35f)),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.4f)),
                     colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MacroWater.copy(alpha = 0.14f),
                         contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                         tint = MacroWater
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("500 ml", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "500 ml",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

@@ -161,7 +161,8 @@ fun FoodScannerScreen(
     onManualSearchRequested: () -> Unit,
     onDismiss: () -> Unit,
     autoLaunchCamera: Boolean = false,
-    autoLaunchGallery: Boolean = false
+    autoLaunchGallery: Boolean = false,
+    initialScanMode: Int = 0
 ) {
     val context = LocalContext.current
     val effectiveStorageRepository = storageRepository ?: remember(context) { StorageRepository(context.applicationContext) }
@@ -195,7 +196,7 @@ fun FoodScannerScreen(
     val flashAlpha = remember { Animatable(0f) }
 
     // Scanner Mode: 0 = AI Matkamera (Plate / Image), 1 = Streckkodsläsare (Barcode / EAN), 2 = Näringstabell (OCR/Vision)
-    var scanMode by remember { mutableIntStateOf(0) }
+    var scanMode by remember(initialScanMode) { mutableIntStateOf(initialScanMode.coerceIn(0, 2)) }
     var detectedBarcode by remember { mutableStateOf<String?>(null) }
     var scannedFoodEntry by remember { mutableStateOf<SwedishFoodEntry?>(null) }
     var lastScannedTimestamp by remember { mutableStateOf(0L) }
@@ -1321,7 +1322,7 @@ fun FoodScannerScreen(
                 entry.toIngredient(currentGrams)
             }
 
-            ModalBottomSheet(
+            com.example.ui.components.KeyboardAwareModalBottomSheet(
                 onDismissRequest = { scannedFoodEntry = null },
                 sheetState = sheetState,
                 containerColor = MaterialTheme.colorScheme.surface

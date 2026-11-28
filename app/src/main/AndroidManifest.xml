@@ -45,7 +45,9 @@
         android:supportsRtl="true"
         android:largeHeap="true"
         android:hardwareAccelerated="true"
-        android:theme="@style/Theme.MyApplication">
+        android:enableOnBackInvokedCallback="false"
+        android:theme="@style/Theme.MyApplication"
+        tools:targetApi="33">
         <!-- Google Mobile Ads App ID & optimeringsflaggor -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
@@ -94,6 +96,25 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+        <!-- Firebase Cloud Messaging: default icon, accent color, channel & service -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification_zevra" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/zevra_notification_accent" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="zevra_meal_reminders" />
+
+        <service
+            android:name=".notifications.ZevraMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- FileProvider för säker delning av nedladdad APK till Androids installerare -->
         <provider
             android:name="androidx.core.content.FileProvider"

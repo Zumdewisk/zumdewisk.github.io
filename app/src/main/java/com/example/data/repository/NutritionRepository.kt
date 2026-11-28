@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.R
 import com.example.data.model.AiFoodCorrection
 import com.example.data.model.MealItem
+import com.example.data.model.NotificationSettings
 import com.example.data.model.Recipe
 import com.example.data.model.UserProfile
 import com.example.data.model.WaterLog
@@ -12,6 +13,7 @@ import com.example.data.model.WorkoutLog
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
@@ -108,6 +110,68 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error saving user profile", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTargetWeight(targetWeightKg: Double?): Result<Unit> {
+        return try {
+            if (targetWeightKg != null && (targetWeightKg < 20.0 || targetWeightKg > 350.0)) {
+                return Result.failure(IllegalArgumentException("Målvikt måste vara mellan 20 och 350 kg."))
+            }
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) {
+                val authUser = auth.currentUser
+                val defaultProfile = UserProfile(
+                    userId = uid,
+                    email = authUser?.email ?: "",
+                    displayName = authUser?.displayName ?: "Användare",
+                    targetWeightKg = targetWeightKg
+                )
+                return saveUserProfile(defaultProfile)
+            }
+            val updates = mapOf<String, Any>(
+                "targetWeightKg" to (targetWeightKg ?: FieldValue.delete()),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating target weight", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAddBurnedCaloriesToGoal(enabled: Boolean): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) {
+                val authUser = auth.currentUser
+                val defaultProfile = UserProfile(
+                    userId = uid,
+                    email = authUser?.email ?: "",
+                    displayName = authUser?.displayName ?: "Användare",
+                    addBurnedCaloriesToGoal = enabled
+                )
+                return saveUserProfile(defaultProfile)
+            }
+            docRef.update(
+                mapOf(
+                    "addBurnedCaloriesToGoal" to enabled,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating addBurnedCaloriesToGoal", e)
             Result.failure(e)
         }
     }
@@ -259,6 +323,52 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting water log $logId", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reduceWater(amountToRemoveMl: Int, date: String): Result<Int> {
+        if (amountToRemoveMl <= 0) return Result.success(0)
+        return try {
+            val uid = requireUserId()
+            val snapshot = db.collection("users").document(uid).collection("water_logs")
+                .whereEqualTo("date", date)
+                .get()
+                .await()
+
+            val sortedDocs = snapshot.documents
+                .mapNotNull { doc ->
+                    val log = doc.toObject(WaterLog::class.java) ?: return@mapNotNull null
+                    doc to log
+                }
+                .sortedByDescending { (_, log) -> log.createdAt?.toDate()?.time ?: 0L }
+
+            var remaining = amountToRemoveMl
+            var removedTotal = 0
+
+            for ((doc, log) in sortedDocs) {
+                if (remaining <= 0) break
+                val loggedAmount = log.amountMl
+                if (loggedAmount <= 0) {
+                    doc.reference.delete().await()
+                    continue
+                }
+                if (loggedAmount <= remaining) {
+                    doc.reference.delete().await()
+                    remaining -= loggedAmount
+                    removedTotal += loggedAmount
+                } else {
+                    val newAmount = loggedAmount - remaining
+                    doc.reference.update("amountMl", newAmount).await()
+                    removedTotal += remaining
+                    remaining = 0
+                }
+            }
+            Result.success(removedTotal)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error reducing water", e)
             Result.failure(e)
         }
     }
@@ -537,6 +647,123 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting AI correction $correctionId", e)
+            Result.failure(e)
+        }
+    }
+
+    // --- FCM & Notification Preferences ---
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeNotificationSettings(): Flow<NotificationSettings?> = currentUidFlow().flatMapLatest { uid ->
+        db.collection("users").document(uid)
+            .collection("notification_settings").document("preferences")
+            .snapshots()
+            .map { snapshot ->
+                if (snapshot.exists()) {
+                    snapshot.toObject(
+                        NotificationSettings::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )?.copy(id = snapshot.id)
+                } else {
+                    null
+                }
+            }
+    }.catch { e ->
+        Log.e(TAG, "Error observing notification settings", e)
+        throw e
+    }
+
+    suspend fun getNotificationSettings(): Result<NotificationSettings?> {
+        return try {
+            val uid = auth.currentUser?.uid ?: return Result.success(null)
+            val doc = db.collection("users").document(uid)
+                .collection("notification_settings").document("preferences")
+                .get()
+                .await()
+            val settings = if (doc.exists()) {
+                doc.toObject(
+                    NotificationSettings::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )?.copy(id = doc.id)
+            } else {
+                null
+            }
+            Result.success(settings)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error fetching notification settings", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveNotificationSettings(settings: NotificationSettings): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("notification_settings").document("preferences")
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) {
+                val payload = settings.toMap().toMutableMap()
+                payload["userId"] = uid
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                payload["updatedAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            } else {
+                val updates = mapOf<String, Any>(
+                    "fcmToken" to settings.fcmToken.take(512),
+                    "mealRemindersEnabled" to settings.mealRemindersEnabled,
+                    "waterRemindersEnabled" to settings.waterRemindersEnabled,
+                    "breakfastHour" to settings.breakfastHour.coerceIn(0, 23),
+                    "lunchHour" to settings.lunchHour.coerceIn(0, 23),
+                    "dinnerHour" to settings.dinnerHour.coerceIn(0, 23),
+                    "waterIntervalHours" to settings.waterIntervalHours.coerceIn(1, 8),
+                    "waterStartHour" to settings.waterStartHour.coerceIn(5, 12),
+                    "waterEndHour" to settings.waterEndHour.coerceIn(16, 23),
+                    "timezoneOffsetMinutes" to settings.timezoneOffsetMinutes.coerceIn(-720, 840),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.update(updates).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error saving notification settings", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateFcmToken(token: String): Result<Unit> {
+        return try {
+            if (token.isBlank()) return Result.success(Unit)
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("notification_settings").document("preferences")
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) {
+                val offsetMinutes = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+                val payload = NotificationSettings(
+                    userId = uid,
+                    fcmToken = token.take(512),
+                    timezoneOffsetMinutes = offsetMinutes
+                ).toMap().toMutableMap()
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                payload["updatedAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            } else {
+                docRef.update(
+                    mapOf(
+                        "fcmToken" to token.take(512),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating FCM token", e)
             Result.failure(e)
         }
     }

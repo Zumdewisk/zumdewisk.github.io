@@ -11,6 +11,7 @@
         "age": { "type": "integer", "description": "Age in years (10-120)." },
         "heightCm": { "type": "integer", "description": "Height in centimeters (50-250)." },
         "weightKg": { "type": "number", "description": "Current body weight in kilograms." },
+        "targetWeightKg": { "type": "number", "description": "Optional target body weight in kilograms." },
         "activityLevel": { "type": "string", "enum": ["sedentary", "light", "moderate", "active", "very_active"] },
         "goalType": { "type": "string", "enum": ["lose_weight", "maintain", "gain_weight", "eat_healthier", "build_muscle"] },
         "targetCalories": { "type": "integer", "description": "Daily target calories in kcal." },
@@ -18,6 +19,8 @@
         "targetCarbsG": { "type": "integer", "description": "Daily target carbohydrates in grams." },
         "targetFatG": { "type": "integer", "description": "Daily target fat in grams." },
         "targetWaterMl": { "type": "integer", "description": "Daily target water intake in ml." },
+        "customMacrosEnabled": { "type": "boolean", "description": "Whether manual calorie and macro overrides are enabled." },
+        "addBurnedCaloriesToGoal": { "type": "boolean", "description": "Whether burned workout/step calories are added to daily calorie goal." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp via serverTimestamp()." }
       },
@@ -115,6 +118,27 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
       },
       "required": ["userId", "originalDish", "userFeedback", "correctedDish", "learningRule", "createdAt"]
+    },
+    "NotificationSettings": {
+      "title": "NotificationSettings",
+      "description": "FCM registration token and daily meal & water intake reminder preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "fcmToken": { "type": "string", "description": "Latest Firebase Cloud Messaging registration token." },
+        "mealRemindersEnabled": { "type": "boolean", "description": "Whether daily meal reminders are enabled." },
+        "waterRemindersEnabled": { "type": "boolean", "description": "Whether periodic water intake reminders are enabled." },
+        "breakfastHour": { "type": "integer", "description": "Preferred breakfast reminder hour (0-23)." },
+        "lunchHour": { "type": "integer", "description": "Preferred lunch reminder hour (0-23)." },
+        "dinnerHour": { "type": "integer", "description": "Preferred dinner reminder hour (0-23)." },
+        "waterIntervalHours": { "type": "integer", "description": "Hours between water reminders (1-8)." },
+        "waterStartHour": { "type": "integer", "description": "Start hour for water reminders (5-12)." },
+        "waterEndHour": { "type": "integer", "description": "End hour for water reminders (16-23)." },
+        "timezoneOffsetMinutes": { "type": "integer", "description": "Device UTC offset in minutes (-720 to 840)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "mealRemindersEnabled", "waterRemindersEnabled", "createdAt"]
     }
   },
   "firestore": {
@@ -141,6 +165,10 @@
     "/users/{userId}/ai_corrections/{correctionId}": {
       "schema": "AiFoodCorrection",
       "description": "Subcollection of AI correction feedback and learned rules per user."
+    },
+    "/users/{userId}/notification_settings/{settingId}": {
+      "schema": "NotificationSettings",
+      "description": "Subcollection storing FCM token and meal/water reminder preferences per user."
     }
   }
 }

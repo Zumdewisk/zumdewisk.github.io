@@ -120,7 +120,10 @@ fun AiDiagnosticsDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false
+        )
     ) {
         Surface(
             modifier = Modifier
@@ -130,6 +133,7 @@ fun AiDiagnosticsDialog(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp
         ) {
+            com.example.ui.components.KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
             Column(
                 modifier = Modifier
                     .fillMaxSize()

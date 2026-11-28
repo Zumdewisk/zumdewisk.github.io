@@ -11,13 +11,22 @@ data class StreakMilestoneInfo(
     val progressToNextMilestone: Float
 )
 
+data class StreakDetails(
+    val currentStreakDays: Int,
+    val longestStreakDays: Int,
+    val todayMealsCount: Int,
+    val mealsRequiredPerDay: Int = 1,
+    val mealsRemainingToday: Int,
+    val isTodaySecured: Boolean,
+    val milestoneInfo: StreakMilestoneInfo
+)
+
 object StreakManager {
 
     val milestoneTiers = listOf(3, 7, 14, 30, 50, 100, 365)
 
-    fun calculateStreak(loggedDates: Set<String>): Int {
+    fun calculateStreak(loggedDates: Set<String>, today: LocalDate = LocalDate.now()): Int {
         if (loggedDates.isEmpty()) return 0
-        val today = LocalDate.now()
         val formatter = DateTimeFormatter.ISO_LOCAL_DATE
 
         var currentCheck = today
@@ -35,6 +44,54 @@ object StreakManager {
             currentCheck = currentCheck.minusDays(1)
         }
         return streak
+    }
+
+    fun calculateLongestStreak(loggedDates: Set<String>): Int {
+        if (loggedDates.isEmpty()) return 0
+        val sortedDates = loggedDates.mapNotNull {
+            try {
+                LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE)
+            } catch (_: Exception) {
+                null
+            }
+        }.distinct().sorted()
+
+        if (sortedDates.isEmpty()) return 0
+
+        var maxRun = 1
+        var currentRun = 1
+        for (i in 1 until sortedDates.size) {
+            if (sortedDates[i] == sortedDates[i - 1].plusDays(1)) {
+                currentRun++
+                if (currentRun > maxRun) {
+                    maxRun = currentRun
+                }
+            } else {
+                currentRun = 1
+            }
+        }
+        return maxRun
+    }
+
+    fun getStreakDetails(
+        loggedDates: Set<String>,
+        todayMealsCount: Int,
+        today: LocalDate = LocalDate.now()
+    ): StreakDetails {
+        val current = calculateStreak(loggedDates, today)
+        val longest = maxOf(calculateLongestStreak(loggedDates), current)
+        val mealsRequiredPerDay = 1
+        val isTodaySecured = todayMealsCount >= mealsRequiredPerDay
+        val mealsRemainingToday = if (isTodaySecured) 0 else mealsRequiredPerDay
+        return StreakDetails(
+            currentStreakDays = current,
+            longestStreakDays = longest,
+            todayMealsCount = todayMealsCount,
+            mealsRequiredPerDay = mealsRequiredPerDay,
+            mealsRemainingToday = mealsRemainingToday,
+            isTodaySecured = isTodaySecured,
+            milestoneInfo = getMilestoneInfo(current)
+        )
     }
 
     fun getMilestoneInfo(streakDays: Int): StreakMilestoneInfo {

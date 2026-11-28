@@ -48,8 +48,17 @@ service cloud.firestore {
              (!('age' in data) || (data.age is int && data.age >= 10 && data.age <= 120)) &&
              (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 50 && data.heightCm <= 260)) &&
              (!('weightKg' in data) || isValidWeight(data.weightKg)) &&
+             (!('targetWeightKg' in data) || isValidWeight(data.targetWeightKg)) &&
              (!('activityLevel' in data) || (data.activityLevel is string && data.activityLevel in ['sedentary', 'light', 'moderate', 'active', 'very_active'])) &&
-             (!('goalType' in data) || (data.goalType is string && data.goalType in ['lose_weight', 'maintain', 'gain_weight', 'eat_healthier', 'build_muscle']));
+             (!('goalType' in data) || (data.goalType is string && data.goalType in ['lose_weight', 'maintain', 'gain_weight', 'eat_healthier', 'build_muscle'])) &&
+             (!('customMacrosEnabled' in data) || data.customMacrosEnabled is bool) &&
+             (!('addBurnedCaloriesToGoal' in data) || data.addBurnedCaloriesToGoal is bool) &&
+             (!('isCarbCyclingEnabled' in data) || data.isCarbCyclingEnabled is bool) &&
+             (!('isTodayTrainingDay' in data) || data.isTodayTrainingDay is bool) &&
+             (!('restDayCalories' in data) || (data.restDayCalories is int && data.restDayCalories >= 500 && data.restDayCalories <= 10000)) &&
+             (!('restDayProteinG' in data) || (data.restDayProteinG is int && data.restDayProteinG >= 0 && data.restDayProteinG <= 1000)) &&
+             (!('restDayCarbsG' in data) || (data.restDayCarbsG is int && data.restDayCarbsG >= 0 && data.restDayCarbsG <= 1500)) &&
+             (!('restDayFatG' in data) || (data.restDayFatG is int && data.restDayFatG >= 0 && data.restDayFatG <= 1000));
     }
 
     function isValidMealItem(data) {
@@ -121,6 +130,20 @@ service cloud.firestore {
              (!('keywords' in data) || (data.keywords is string && data.keywords.size() <= 300));
     }
 
+    function isValidNotificationSettings(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.mealRemindersEnabled is bool &&
+             data.waterRemindersEnabled is bool &&
+             (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+             (!('breakfastHour' in data) || (data.breakfastHour is int && data.breakfastHour >= 0 && data.breakfastHour <= 23)) &&
+             (!('lunchHour' in data) || (data.lunchHour is int && data.lunchHour >= 0 && data.lunchHour <= 23)) &&
+             (!('dinnerHour' in data) || (data.dinnerHour is int && data.dinnerHour >= 0 && data.dinnerHour <= 23)) &&
+             (!('waterIntervalHours' in data) || (data.waterIntervalHours is int && data.waterIntervalHours >= 1 && data.waterIntervalHours <= 8)) &&
+             (!('waterStartHour' in data) || (data.waterStartHour is int && data.waterStartHour >= 5 && data.waterStartHour <= 12)) &&
+             (!('waterEndHour' in data) || (data.waterEndHour is int && data.waterEndHour >= 16 && data.waterEndHour <= 23)) &&
+             (!('timezoneOffsetMinutes' in data) || (data.timezoneOffsetMinutes is int && data.timezoneOffsetMinutes >= -720 && data.timezoneOffsetMinutes <= 840));
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && request.auth.uid == userId;
 
@@ -139,9 +162,13 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidUserProfile(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'email', 'displayName', 'age', 'heightCm', 'weightKg',
+                         'email', 'displayName', 'age', 'heightCm', 'weightKg', 'targetWeightKg',
                          'activityLevel', 'goalType', 'targetCalories', 'targetProteinG',
-                         'targetCarbsG', 'targetFatG', 'targetWaterMl', 'updatedAt'
+                         'targetCarbsG', 'targetFatG', 'targetWaterMl',
+                         'customMacrosEnabled', 'addBurnedCaloriesToGoal',
+                         'isCarbCyclingEnabled', 'isTodayTrainingDay',
+                         'restDayCalories', 'restDayProteinG', 'restDayCarbsG', 'restDayFatG',
+                         'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && request.auth.uid == userId;
@@ -285,6 +312,41 @@ service cloud.firestore {
         allow update: if false;
 
         allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(correctionId);
+      }
+
+      // Subcollection: notification_settings (FCM token and reminder preferences)
+      match /notification_settings/{settingId} {
+        allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll(['userId', 'mealRemindersEnabled', 'waterRemindersEnabled', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'fcmToken', 'mealRemindersEnabled', 'waterRemindersEnabled',
+                           'breakfastHour', 'lunchHour', 'dinnerHour', 'waterIntervalHours',
+                           'waterStartHour', 'waterEndHour', 'timezoneOffsetMinutes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && incoming().updatedAt <= request.time)) &&
+                         isValidNotificationSettings(incoming());
+
+        allow update: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(settingId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidNotificationSettings(incoming()) &&
+                         (!('updatedAt' in incoming()) || (incoming().updatedAt is timestamp && incoming().updatedAt <= request.time)) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fcmToken', 'mealRemindersEnabled', 'waterRemindersEnabled',
+                           'breakfastHour', 'lunchHour', 'dinnerHour', 'waterIntervalHours',
+                           'waterStartHour', 'waterEndHour', 'timezoneOffsetMinutes', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(settingId);
       }
     }
   }

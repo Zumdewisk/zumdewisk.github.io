@@ -93,5 +93,43 @@ class ActivityCalorieCalculationTest {
         assertEquals(130, summary.manualWorkoutCalories)
         assertEquals(580, summary.totalBurnedCalories)
         assertEquals(2580, summary.adjustedCalorieGoal)
+        assertEquals(580, summary.effectiveExerciseBonusCalories)
+    }
+
+    @Test
+    fun calculateDailyActivityEnergy_keepsFixedGoalWhenIncludeBurnedFalse() {
+        val hcData = HealthConnectDailyData(
+            date = "2026-11-13",
+            steps = 9000L,
+            activeCaloriesBurned = 400,
+            isSynced = true
+        )
+        val manualWorkouts = listOf(
+            WorkoutLog(
+                logId = "w1",
+                date = "2026-11-13",
+                workoutType = WorkoutType.STRENGTH.id,
+                title = "Styrkepass",
+                durationMinutes = 50,
+                caloriesBurned = 250,
+                syncedToHealthConnect = false
+            )
+        )
+
+        val summary = HealthConnectManager.calculateDailyActivityEnergy(
+            baseCalorieGoal = 1900,
+            weightKg = 75.0,
+            healthConnectData = hcData,
+            manualWorkouts = manualWorkouts,
+            includeBurnedCaloriesInGoal = false
+        )
+
+        // Burned calories are still tracked and shown (400 + 250 = 650 kcal),
+        // but adjustedCalorieGoal remains fixed at baseCalorieGoal (1900 kcal).
+        assertEquals(650, summary.totalBurnedCalories)
+        assertEquals(1900, summary.baseCalorieGoal)
+        assertEquals(1900, summary.adjustedCalorieGoal)
+        assertEquals(0, summary.effectiveExerciseBonusCalories)
     }
 }
+

@@ -1,9 +1,16 @@
 package com.example.ui.profile
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,18 +30,28 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.WaterDrop
 import com.example.BuildConfig
 import com.example.data.model.AiFoodCorrection
+import com.example.data.model.NotificationSettings
 import com.example.data.repository.AiNutritionService
+import com.example.notifications.ReminderNotificationHelper
 import com.example.ui.diagnostics.AiDiagnosticsDialog
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,6 +81,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,10 +95,13 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.MacroWater
+import com.example.ui.util.triggerConfirmationHaptic
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     currentProfile: UserProfile?,
@@ -88,11 +110,36 @@ fun ProfileScreen(
     aiNutritionService: AiNutritionService? = null,
     learnedCorrections: List<AiFoodCorrection> = emptyList(),
     onDeleteLearnedRule: (String) -> Unit = {},
-    appUpdateManager: AppUpdateManager? = null
+    appUpdateManager: AppUpdateManager? = null,
+    notificationSettings: NotificationSettings = NotificationSettings(),
+    fcmToken: String = "",
+    onSaveNotificationSettings: (NotificationSettings) -> Unit = {},
+    onSendTestMealReminder: () -> Unit = {},
+    onSendTestWaterReminder: () -> Unit = {},
+    onToggleAddBurnedCalories: (Boolean) -> Unit = {}
 ) {
     val authUser = Firebase.auth.currentUser
+    val context = LocalContext.current
+    val view = LocalView.current
     var showAiMemoryDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+
+    var hasNotifPermission by remember {
+        mutableStateOf(ReminderNotificationHelper.hasNotificationPermission(context))
+    }
+    var pendingTestType by remember { mutableStateOf<String?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotifPermission = granted
+        if (granted) {
+            when (pendingTestType) {
+                "meal" -> onSendTestMealReminder()
+                "water" -> onSendTestWaterReminder()
+            }
+        }
+        pendingTestType = null
+    }
 
     var ageText by remember(currentProfile) { mutableStateOf((currentProfile?.age ?: 28).toString()) }
     var heightText by remember(currentProfile) { mutableStateOf((currentProfile?.heightCm ?: 178).toString()) }
@@ -100,6 +147,29 @@ fun ProfileScreen(
 
     var selectedActivity by remember(currentProfile) { mutableStateOf(currentProfile?.activityLevel ?: "moderate") }
     var selectedGoal by remember(currentProfile) { mutableStateOf(currentProfile?.goalType ?: "maintain") }
+    var addBurnedCalories by remember(currentProfile) {
+        mutableStateOf(currentProfile?.addBurnedCaloriesToGoal ?: true)
+    }
+
+    var customMacrosEnabled by remember(currentProfile) {
+        mutableStateOf(currentProfile?.customMacrosEnabled ?: false)
+    }
+    var customCaloriesText by remember(currentProfile) {
+        mutableStateOf((currentProfile?.targetCalories ?: 2200).toString())
+    }
+    var customProteinText by remember(currentProfile) {
+        mutableStateOf((currentProfile?.targetProteinG ?: 140).toString())
+    }
+    var customCarbsText by remember(currentProfile) {
+        mutableStateOf((currentProfile?.targetCarbsG ?: 220).toString())
+    }
+    var customFatText by remember(currentProfile) {
+        mutableStateOf((currentProfile?.targetFatG ?: 70).toString())
+    }
+    var customWaterText by remember(currentProfile) {
+        mutableStateOf((currentProfile?.targetWaterMl ?: 2500).toString())
+    }
+    var customMacroError by remember { mutableStateOf<String?>(null) }
 
     var isSaving by remember { mutableStateOf(false) }
     var showSavedSnackbar by remember { mutableStateOf(false) }
@@ -382,48 +452,278 @@ fun ProfileScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
 
-            // Calculated Daily Targets Preview Card
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Beräknade dagsmål",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ät upp förbrända träningskalorier",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (addBurnedCalories) {
+                                        "På: träningskalorier läggs till i dagens mål"
+                                    } else {
+                                        "Av: fast kalorimål oavsett träning"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = addBurnedCalories,
+                                onCheckedChange = { enabled ->
+                                    addBurnedCalories = enabled
+                                    triggerConfirmationHaptic(view)
+                                    onToggleAddBurnedCalories(enabled)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = EmeraldPrimary
+                                ),
+                                modifier = Modifier.testTag("profile_eat_burned_calories_switch")
                             )
+                        }
+                    }
+                }
+            }
+
+            // Daily Targets Card (Automatic vs Custom Macros)
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_targets_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (customMacrosEnabled) "Anpassade dagsmål" else "Beräknade dagsmål",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (customMacrosEnabled) {
+                                        "Sätt egna mål för kalorier & makron"
+                                    } else {
+                                        "Beräknas automatiskt från dina kroppsmått"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (!customMacrosEnabled) {
+                                Text(
+                                    text = "${previewTargets.calories} kcal/dag",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "${previewTargets.calories} kcal/dag",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                text = "Anpassade kalorier & makromål",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = customMacrosEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !customMacrosEnabled && currentProfile?.customMacrosEnabled != true) {
+                                        customCaloriesText = previewTargets.calories.toString()
+                                        customProteinText = previewTargets.proteinG.toString()
+                                        customCarbsText = previewTargets.carbsG.toString()
+                                        customFatText = previewTargets.fatG.toString()
+                                        customWaterText = previewTargets.waterMl.toString()
+                                    }
+                                    customMacrosEnabled = enabled
+                                    customMacroError = null
+                                    triggerConfirmationHaptic(view)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = EmeraldPrimary
+                                ),
+                                modifier = Modifier.testTag("custom_macros_switch")
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        if (!customMacrosEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TargetPill(label = "Protein", value = "${previewTargets.proteinG}g", color = MacroProtein, modifier = Modifier.weight(1f))
+                                TargetPill(label = "Kolhydr.", value = "${previewTargets.carbsG}g", color = MacroCarbs, modifier = Modifier.weight(1f))
+                                TargetPill(label = "Fett", value = "${previewTargets.fatG}g", color = MacroFat, modifier = Modifier.weight(1f))
+                                TargetPill(label = "Vatten", value = "${previewTargets.waterMl}ml", color = Color(0xFF06B6D4), modifier = Modifier.weight(1f))
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = customCaloriesText,
+                                    onValueChange = {
+                                        customCaloriesText = it.filter { ch -> ch.isDigit() }.take(5)
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Kalorier (kcal)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_calories_input")
+                                )
+                                OutlinedTextField(
+                                    value = customWaterText,
+                                    onValueChange = {
+                                        customWaterText = it.filter { ch -> ch.isDigit() }.take(5)
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Vatten (ml)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_water_input")
+                                )
+                            }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TargetPill(label = "Protein", value = "${previewTargets.proteinG}g", color = MacroProtein, modifier = Modifier.weight(1f))
-                            TargetPill(label = "Kolhydr.", value = "${previewTargets.carbsG}g", color = MacroCarbs, modifier = Modifier.weight(1f))
-                            TargetPill(label = "Fett", value = "${previewTargets.fatG}g", color = MacroFat, modifier = Modifier.weight(1f))
-                            TargetPill(label = "Vatten", value = "${previewTargets.waterMl}ml", color = Color(0xFF06B6D4), modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = customProteinText,
+                                    onValueChange = {
+                                        customProteinText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Protein (g)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_protein_input")
+                                )
+                                OutlinedTextField(
+                                    value = customCarbsText,
+                                    onValueChange = {
+                                        customCarbsText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Kolh. (g)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_carbs_input")
+                                )
+                                OutlinedTextField(
+                                    value = customFatText,
+                                    onValueChange = {
+                                        customFatText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Fett (g)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_fat_input")
+                                )
+                            }
+
+                            val pVal = customProteinText.toIntOrNull() ?: 0
+                            val cVal = customCarbsText.toIntOrNull() ?: 0
+                            val fVal = customFatText.toIntOrNull() ?: 0
+                            val macroKcal = (pVal * 4) + (cVal * 4) + (fVal * 9)
+                            if (macroKcal > 0) {
+                                val pPct = (((pVal * 4f) / macroKcal) * 100f).roundToInt()
+                                val cPct = (((cVal * 4f) / macroKcal) * 100f).roundToInt()
+                                val fPct = (100 - pPct - cPct).coerceAtLeast(0)
+                                Text(
+                                    text = "Makron motsvarar $macroKcal kcal (P: $pPct% • K: $cPct% • F: $fPct%)",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        customCaloriesText = previewTargets.calories.toString()
+                                        customProteinText = previewTargets.proteinG.toString()
+                                        customCarbsText = previewTargets.carbsG.toString()
+                                        customFatText = previewTargets.fatG.toString()
+                                        customWaterText = previewTargets.waterMl.toString()
+                                        customMacroError = null
+                                    },
+                                    label = { Text("Fyll från beräkning", fontSize = 11.sp) }
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        if (macroKcal in 500..10000) {
+                                            customCaloriesText = macroKcal.toString()
+                                            customMacroError = null
+                                        } else {
+                                            customMacroError = "Summan av makron måste motsvara 500–10 000 kcal."
+                                        }
+                                    },
+                                    label = { Text("Synka kcal från makron", fontSize = 11.sp) }
+                                )
+                            }
+
+                            customMacroError?.let { err ->
+                                Text(
+                                    text = err,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
@@ -433,10 +733,60 @@ fun ProfileScreen(
             item {
                 Button(
                     onClick = {
+                        val age = (ageText.trim().toIntOrNull() ?: 28).coerceIn(10, 120)
+                        val height = (heightText.trim().toIntOrNull() ?: 178).coerceIn(50, 260)
+                        val weight = (weightText.trim().replace(',', '.').toDoubleOrNull() ?: 75.0).coerceIn(20.0, 350.0)
+
+                        val finalCalories: Int
+                        val finalProtein: Int
+                        val finalCarbs: Int
+                        val finalFat: Int
+                        val finalWater: Int
+
+                        if (customMacrosEnabled) {
+                            val parsedCal = customCaloriesText.trim().toIntOrNull()
+                            val parsedPro = customProteinText.trim().toIntOrNull()
+                            val parsedCarb = customCarbsText.trim().toIntOrNull()
+                            val parsedFat = customFatText.trim().toIntOrNull()
+                            val parsedWater = customWaterText.trim().toIntOrNull()
+
+                            if (parsedCal == null || parsedCal !in 500..10000) {
+                                customMacroError = "Kalorimålet måste vara mellan 500 och 10 000 kcal."
+                                return@Button
+                            }
+                            if (parsedPro == null || parsedPro !in 0..1000) {
+                                customMacroError = "Proteinmålet måste vara mellan 0 och 1 000 g."
+                                return@Button
+                            }
+                            if (parsedCarb == null || parsedCarb !in 0..1500) {
+                                customMacroError = "Kolhydratmålet måste vara mellan 0 och 1 500 g."
+                                return@Button
+                            }
+                            if (parsedFat == null || parsedFat !in 0..1000) {
+                                customMacroError = "Fettmålet måste vara mellan 0 och 1 000 g."
+                                return@Button
+                            }
+                            if (parsedWater == null || parsedWater !in 0..20000) {
+                                customMacroError = "Vattenmålet måste vara mellan 0 och 20 000 ml."
+                                return@Button
+                            }
+
+                            finalCalories = parsedCal
+                            finalProtein = parsedPro
+                            finalCarbs = parsedCarb
+                            finalFat = parsedFat
+                            finalWater = parsedWater
+                        } else {
+                            finalCalories = previewTargets.calories
+                            finalProtein = previewTargets.proteinG
+                            finalCarbs = previewTargets.carbsG
+                            finalFat = previewTargets.fatG
+                            finalWater = previewTargets.waterMl
+                        }
+
+                        customMacroError = null
                         isSaving = true
-                        val age = ageText.trim().toIntOrNull() ?: 28
-                        val height = heightText.trim().toIntOrNull() ?: 178
-                        val weight = weightText.trim().replace(',', '.').toDoubleOrNull() ?: 75.0
+                        triggerConfirmationHaptic(view)
 
                         val updated = (currentProfile ?: UserProfile()).copy(
                             userId = authUser?.uid ?: currentProfile?.userId ?: "",
@@ -447,11 +797,13 @@ fun ProfileScreen(
                             weightKg = weight,
                             activityLevel = selectedActivity,
                             goalType = selectedGoal,
-                            targetCalories = previewTargets.calories,
-                            targetProteinG = previewTargets.proteinG,
-                            targetCarbsG = previewTargets.carbsG,
-                            targetFatG = previewTargets.fatG,
-                            targetWaterMl = previewTargets.waterMl
+                            targetCalories = finalCalories,
+                            targetProteinG = finalProtein,
+                            targetCarbsG = finalCarbs,
+                            targetFatG = finalFat,
+                            targetWaterMl = finalWater,
+                            customMacrosEnabled = customMacrosEnabled,
+                            addBurnedCaloriesToGoal = addBurnedCalories
                         )
                         onSaveProfile(updated)
                         isSaving = false
@@ -474,6 +826,313 @@ fun ProfileScreen(
                         Icon(Icons.Default.Check, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Spara ändringar och uppdatera mål", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                }
+            }
+
+            // FCM & Daily Meal / Water Reminders Card
+            item {
+                val requestNotifPermissionIfNeeded: (String?) -> Unit = { testType ->
+                    if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pendingTestType = testType
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        when (testType) {
+                            "meal" -> onSendTestMealReminder()
+                            "water" -> onSendTestWaterReminder()
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_reminders_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(EmeraldPrimary.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Påminnelser (FCM)",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (fcmToken.isNotBlank()) {
+                                            "Push ansluten via Firebase Cloud Messaging"
+                                        } else {
+                                            "Dagliga påminnelser för måltider & vatten"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = if (fcmToken.isNotBlank()) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MacroCarbs.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { requestNotifPermissionIfNeeded(null) }
+                                    .testTag("grant_notification_permission_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Tillåt aviseringar för att ta emot måltids- och vattenpåminnelser.",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Tillåt",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MacroCarbs
+                                    )
+                                }
+                            }
+                        }
+
+                        // Meal reminders toggle + hours
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Restaurant,
+                                    contentDescription = null,
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Dagliga måltidspåminnelser",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "Frukost ${notificationSettings.breakfastHour}:00 • Lunch ${notificationSettings.lunchHour}:00 • Middag ${notificationSettings.dinnerHour}:00",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = notificationSettings.mealRemindersEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) requestNotifPermissionIfNeeded(null)
+                                    onSaveNotificationSettings(
+                                        notificationSettings.copy(mealRemindersEnabled = enabled)
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldPrimary),
+                                modifier = Modifier.testTag("meal_reminders_switch")
+                            )
+                        }
+
+                        if (notificationSettings.mealRemindersEnabled) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val nextBreakfast = when (notificationSettings.breakfastHour) {
+                                    7 -> 8
+                                    8 -> 9
+                                    else -> 7
+                                }
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        onSaveNotificationSettings(
+                                            notificationSettings.copy(breakfastHour = nextBreakfast)
+                                        )
+                                    },
+                                    label = { Text("Frukost ${notificationSettings.breakfastHour}:00", fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+
+                                val nextLunch = when (notificationSettings.lunchHour) {
+                                    11 -> 12
+                                    12 -> 13
+                                    else -> 11
+                                }
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        onSaveNotificationSettings(
+                                            notificationSettings.copy(lunchHour = nextLunch)
+                                        )
+                                    },
+                                    label = { Text("Lunch ${notificationSettings.lunchHour}:00", fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+
+                                val nextDinner = when (notificationSettings.dinnerHour) {
+                                    17 -> 18
+                                    18 -> 19
+                                    else -> 17
+                                }
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        onSaveNotificationSettings(
+                                            notificationSettings.copy(dinnerHour = nextDinner)
+                                        )
+                                    },
+                                    label = { Text("Middag ${notificationSettings.dinnerHour}:00", fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+                        // Water intake reminders toggle + interval
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WaterDrop,
+                                    contentDescription = null,
+                                    tint = MacroWater,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Vattenpåminnelser",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = "Var ${notificationSettings.waterIntervalHours}:e timme (${notificationSettings.waterStartHour}:00–${notificationSettings.waterEndHour}:00)",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = notificationSettings.waterRemindersEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) requestNotifPermissionIfNeeded(null)
+                                    onSaveNotificationSettings(
+                                        notificationSettings.copy(waterRemindersEnabled = enabled)
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MacroWater),
+                                modifier = Modifier.testTag("water_reminders_switch")
+                            )
+                        }
+
+                        if (notificationSettings.waterRemindersEnabled) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(1, 2, 3, 4).forEach { hours ->
+                                    val isSelected = notificationSettings.waterIntervalHours == hours
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onSaveNotificationSettings(
+                                                notificationSettings.copy(waterIntervalHours = hours)
+                                            )
+                                        },
+                                        label = { Text("Var ${hours}h", fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MacroWater.copy(alpha = 0.18f),
+                                            selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { requestNotifPermissionIfNeeded("meal") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("test_meal_reminder_button")
+                            ) {
+                                Text("Testa måltid", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { requestNotifPermissionIfNeeded("water") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("test_water_reminder_button")
+                            ) {
+                                Text("Testa vatten", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }

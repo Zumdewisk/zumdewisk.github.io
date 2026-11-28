@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +56,9 @@ import kotlin.math.roundToInt
 fun CalorieCircularProgress(
     consumedCalories: Int,
     targetCalories: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPercentagePrimary: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val safeTarget = targetCalories.coerceAtLeast(1)
     val rawPercent = ((consumedCalories.toFloat() / safeTarget.toFloat()) * 100f).roundToInt()
@@ -71,8 +77,30 @@ fun CalorieCircularProgress(
         label = "calorie_progress"
     )
 
+    val clickableModifier = if (onClick != null) {
+        Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    } else {
+        Modifier
+    }
+
     Box(
-        modifier = modifier.size(196.dp),
+        modifier = modifier
+            .size(196.dp)
+            .then(clickableModifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (showPercentagePrimary) {
+                    "$rawPercent procent av dagsmål, $consumedCalories av $targetCalories kilokalorier. Tryck för fördelning eller växla vy."
+                } else {
+                    if (isOverTarget) {
+                        "$deltaCalories kilokalorier över mål, $rawPercent procent. Tryck för fördelning eller växla vy."
+                    } else {
+                        "$deltaCalories kilokalorier kvar idag, $rawPercent procent av mål. Tryck för fördelning eller växla vy."
+                    }
+                }
+            }
+            .testTag("calorie_ring_clickable"),
         contentAlignment = Alignment.Center
     ) {
         val trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -113,8 +141,14 @@ fun CalorieCircularProgress(
                 shape = RoundedCornerShape(10.dp),
                 color = if (isOverTarget) CalorieOver.copy(alpha = 0.14f) else EmeraldPrimary.copy(alpha = 0.14f)
             ) {
+                val badgeText = when {
+                    showPercentagePrimary && isOverTarget -> "ÖVER DAGSMÅL"
+                    showPercentagePrimary -> "AV DAGSMÅL"
+                    isOverTarget -> "ÖVER MÅL"
+                    else -> "KVAR IDAG"
+                }
                 Text(
-                    text = if (isOverTarget) "ÖVER MÅL" else "KVAR IDAG",
+                    text = badgeText,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,
@@ -126,7 +160,7 @@ fun CalorieCircularProgress(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "$deltaCalories",
+                text = if (showPercentagePrimary) "$rawPercent%" else "$deltaCalories",
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFeatureSettings = "tnum"
                 ),
@@ -135,7 +169,11 @@ fun CalorieCircularProgress(
             )
 
             Text(
-                text = "kcal • $rawPercent% av mål",
+                text = if (showPercentagePrimary) {
+                    "$consumedCalories / $targetCalories kcal"
+                } else {
+                    "kcal • $rawPercent% av mål"
+                },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

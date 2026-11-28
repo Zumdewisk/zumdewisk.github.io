@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
+import com.example.ui.components.KeyboardAwareModalBottomSheet
 import com.example.ui.theme.EmeraldPrimary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -249,13 +251,19 @@ fun VoiceMealLogSheet(
         label = "mic_pulse"
     )
 
-    ModalBottomSheet(
+    KeyboardAwareModalBottomSheet(
         onDismissRequest = {
             try {
                 speechRecognizer?.stopListening()
             } catch (_: Exception) {
             }
             onDismiss()
+        },
+        onBeforeBackDismiss = {
+            try {
+                speechRecognizer?.stopListening()
+            } catch (_: Exception) {
+            }
         },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -267,6 +275,7 @@ fun VoiceMealLogSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {

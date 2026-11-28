@@ -65,8 +65,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import com.example.data.repository.AiNutritionService
+import com.example.notifications.ReminderNotificationHelper
 import com.example.ui.components.AppUpdateDialog
 import com.example.update.AppUpdateManager
+
+data class NotificationLaunchEvent(
+    val id: Long,
+    val action: String,
+    val mealType: String = "ovrigt"
+)
 
 sealed interface FirebaseInitState {
     data object Ready : FirebaseInitState
@@ -163,17 +170,31 @@ fun initializeFirebaseAndAppCheck(context: Context, intent: Intent?): FirebaseIn
 
 class MainActivity : ComponentActivity() {
     private var firebaseInitState by mutableStateOf<FirebaseInitState>(FirebaseInitState.Error("Initieras..."))
+    private var pendingNotificationEvent by mutableStateOf<NotificationLaunchEvent?>(null)
+
+    private fun extractNotificationEvent(intent: Intent?): NotificationLaunchEvent? {
+        val action = intent?.getStringExtra(ReminderNotificationHelper.EXTRA_NOTIFICATION_ACTION)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val mealType = intent.getStringExtra(ReminderNotificationHelper.EXTRA_MEAL_TYPE) ?: "ovrigt"
+        intent.removeExtra(ReminderNotificationHelper.EXTRA_NOTIFICATION_ACTION)
+        intent.removeExtra(ReminderNotificationHelper.EXTRA_MEAL_TYPE)
+        return NotificationLaunchEvent(
+            id = System.nanoTime(),
+            action = action,
+            mealType = mealType
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Säkerställ att PhoneWindow DecorView och content-container skapas innan Compose/SDK:er körs
+        window.decorView
         super.onCreate(savedInstanceState)
 
         com.example.data.model.SwedishFoodDatabase.initialize(applicationContext)
+        pendingNotificationEvent = extractNotificationEvent(intent)
 
         // Mandatory App Check configuration with launch intent before any UI or Firebase calls
         firebaseInitState = initializeFirebaseAndAppCheck(this, intent)
-
-        // Initiera UMP GDPR-samtycke och Google Mobile Ads / Interstitial-annonser
-        com.example.ads.AdManager.setupConsentAndAds(this)
 
         enableEdgeToEdge()
 
@@ -185,11 +206,20 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppRoot(
                         firebaseInitState = firebaseInitState,
+                        pendingNotificationEvent = pendingNotificationEvent,
+                        onNotificationEventConsumed = { pendingNotificationEvent = null },
                         onRetryFirebase = {
                             firebaseInitState = initializeFirebaseAndAppCheck(this, intent)
                         }
                     )
                 }
+            }
+        }
+
+        // Initiera UMP GDPR-samtycke och Google Mobile Ads efter att innehållsvyn skapats
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                com.example.ads.AdManager.setupConsentAndAds(this)
             }
         }
     }
@@ -203,12 +233,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         firebaseInitState = initializeFirebaseAndAppCheck(this, intent)
+        extractNotificationEvent(intent)?.let { pendingNotificationEvent = it }
     }
 }
 
 @Composable
 fun AppRoot(
     firebaseInitState: FirebaseInitState,
+    pendingNotificationEvent: NotificationLaunchEvent? = null,
+    onNotificationEventConsumed: () -> Unit = {},
     onRetryFirebase: () -> Unit
 ) {
     val isFirebaseReady = firebaseInitState is FirebaseInitState.Ready
@@ -408,7 +441,9 @@ fun AppRoot(
         AppNavigation(
             currentUserId = currentUser!!.uid,
             aiNutritionService = aiNutritionService,
-            appUpdateManager = appUpdateManager
+            appUpdateManager = appUpdateManager,
+            pendingNotificationEvent = pendingNotificationEvent,
+            onNotificationEventConsumed = onNotificationEventConsumed
         )
     }
 

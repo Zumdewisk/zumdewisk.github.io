@@ -544,9 +544,13 @@ fun MealAnalysisReviewScreen(
 
         AlertDialog(
             onDismissRequest = { editingIngredientIndex = null },
+            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
             title = { Text("Ändra mängd för ${item.name}") },
             text = {
                 Column {
+                    com.example.ui.components.KeyboardAwareDialogBackHandler(
+                        onDismiss = { editingIngredientIndex = null }
+                    )
                     Text(
                         text = "Ange ny portionsmängd i gram. Kalorier och makron räknas om proportionellt.",
                         fontSize = 13.sp,
@@ -611,9 +615,13 @@ fun MealAnalysisReviewScreen(
 
         AlertDialog(
             onDismissRequest = { showAddIngredientDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
             title = { Text("Lägg till ingrediens") },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    com.example.ui.components.KeyboardAwareDialogBackHandler(
+                        onDismiss = { showAddIngredientDialog = false }
+                    )
                     Text("Välj bland vanliga svenska livsmedel eller ange ett eget:", fontSize = 13.sp)
                     Spacer(modifier = Modifier.height(8.dp))
 

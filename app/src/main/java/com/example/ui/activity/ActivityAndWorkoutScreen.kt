@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Bolt
@@ -71,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,6 +90,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroProtein
 import com.example.ui.theme.MacroWater
+import com.example.ui.util.triggerConfirmationHaptic
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -115,8 +119,14 @@ fun ActivityAndWorkoutScreen(
         syncToHealthConnect: Boolean
     ) -> Unit,
     onDeleteWorkout: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit = {},
+    showTopBar: Boolean = true,
+    onPreviousDay: (() -> Unit)? = null,
+    onNextDay: (() -> Unit)? = null,
+    addBurnedCaloriesToGoal: Boolean = true,
+    onToggleAddBurnedCalories: (Boolean) -> Unit = {}
 ) {
+    val view = LocalView.current
     var selectedType by remember { mutableStateOf(WorkoutType.STRENGTH) }
     var customTitle by remember { mutableStateOf("") }
     var durationText by remember { mutableStateOf("45") }
@@ -146,56 +156,59 @@ fun ActivityAndWorkoutScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Träning & Aktivitet", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(
-                            text = formattedDateDisplay,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Tillbaka"
-                        )
-                    }
-                },
-                actions = {
-                    if (healthConnectAvailability == HealthConnectAvailability.AVAILABLE && hasHealthConnectReadPermission) {
+            if (showTopBar) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Träning & Aktivitet", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(
+                                text = formattedDateDisplay,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    navigationIcon = {
                         IconButton(
-                            onClick = onRefreshHealthConnect,
-                            enabled = !isSyncingHealthConnect,
+                            onClick = onBack,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            if (isSyncingHealthConnect) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Synka Health Connect",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Tillbaka"
+                            )
+                        }
+                    },
+                    actions = {
+                        if (healthConnectAvailability == HealthConnectAvailability.AVAILABLE && hasHealthConnectReadPermission) {
+                            IconButton(
+                                onClick = onRefreshHealthConnect,
+                                enabled = !isSyncingHealthConnect,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                if (isSyncingHealthConnect) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Synka Health Connect",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
                 )
-            )
+            }
         }
     ) { innerPadding ->
         LazyColumn(
@@ -205,6 +218,49 @@ fun ActivityAndWorkoutScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!showTopBar && onPreviousDay != null && onNextDay != null) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onPreviousDay,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("training_prev_day_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Föregående dag")
+                            }
+                            Text(
+                                text = formattedDateDisplay,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = onNextDay,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("training_next_day_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Nästa dag")
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1. Dynamic Calorie Goal Breakdown Card
             item {
                 Card(
@@ -240,12 +296,16 @@ fun ActivityAndWorkoutScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Dynamiskt kalorimål",
+                                        text = if (addBurnedCaloriesToGoal) "Dynamiskt kalorimål" else "Fast kalorimål",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Uppdateras automatiskt av steg & träning",
+                                        text = if (addBurnedCaloriesToGoal) {
+                                            "Steg & träning läggs till i dagens mål"
+                                        } else {
+                                            "Träningskalorier påverkar inte dagsmålet"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -269,21 +329,64 @@ fun ActivityAndWorkoutScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text("+", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = if (addBurnedCaloriesToGoal) "+" else "•",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             EnergyBreakdownPill(
-                                label = "Förbränt",
-                                value = "+${activityEnergySummary.totalBurnedCalories}",
+                                label = if (addBurnedCaloriesToGoal) "Förbränt" else "Ej tillagt",
+                                value = if (addBurnedCaloriesToGoal) "+${activityEnergySummary.totalBurnedCalories}" else "${activityEnergySummary.totalBurnedCalories}",
                                 suffix = "kcal",
-                                color = MacroCarbs,
+                                color = if (addBurnedCaloriesToGoal) MacroCarbs else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
                             Text("=", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             EnergyBreakdownPill(
-                                label = "Nytt mål",
+                                label = if (addBurnedCaloriesToGoal) "Nytt mål" else "Dagsmål",
                                 value = "${activityEnergySummary.adjustedCalorieGoal}",
                                 suffix = "kcal",
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ät upp förbrända träningskalorier",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (addBurnedCaloriesToGoal) {
+                                        "På: ditt kalorimål ökar när du tränar"
+                                    } else {
+                                        "Av: håll ett fast kalorimål (bra vid deff)"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = addBurnedCaloriesToGoal,
+                                onCheckedChange = { enabled ->
+                                    triggerConfirmationHaptic(view)
+                                    onToggleAddBurnedCalories(enabled)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = EmeraldPrimary
+                                ),
+                                modifier = Modifier.testTag("eat_burned_calories_switch")
                             )
                         }
                     }

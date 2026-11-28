@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
@@ -59,12 +59,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MealItem
 import com.example.data.model.UserProfile
+import com.example.data.model.WeightLog
 import com.example.report.WeeklyReportScheduler
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
@@ -92,7 +94,7 @@ fun StatsScreen(
     userProfile: UserProfile?,
     allMeals: List<MealItem>,
     onSelectDay: (String) -> Unit,
-    onNavigateToWeight: () -> Unit = {}
+    weightLogs: List<WeightLog> = emptyList()
 ) {
     var selectedTimeframe by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar
     var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
@@ -134,11 +136,23 @@ fun StatsScreen(
         }
     }
 
+    val targetProtein = userProfile?.targetProteinG ?: 140
     val daysWithMeals = daySummaries.filter { it.calories > 0 }
     val avgCalories = if (daysWithMeals.isNotEmpty()) daysWithMeals.map { it.calories }.average().roundToInt() else 0
     val avgProtein = if (daysWithMeals.isNotEmpty()) daysWithMeals.map { it.protein }.average().roundToInt() else 0
     val avgCarbs = if (daysWithMeals.isNotEmpty()) daysWithMeals.map { it.carbs }.average().roundToInt() else 0
     val avgFat = if (daysWithMeals.isNotEmpty()) daysWithMeals.map { it.fat }.average().roundToInt() else 0
+
+    val periodInsights = remember(daySummaries, targetCalories, targetProtein, weightLogs, selectedTimeframe) {
+        StatsInsightsCalculator.computePeriodInsights(
+            daySummaries = daySummaries,
+            targetCalories = targetCalories,
+            targetProteinG = targetProtein,
+            weightLogs = weightLogs,
+            isMonthly = selectedTimeframe == 1,
+            today = today
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -155,69 +169,6 @@ fun StatsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Weight Tracking Quick Navigation Banner
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onNavigateToWeight() },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = EmeraldPrimary.copy(alpha = 0.12f)
-                    ),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(EmeraldPrimary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MonitorWeight,
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "Viktspårning och viktkurva",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = "Logga din vikt dagligen och följ utvecklingen",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Öppna ›",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
             // Automatic weekly report
             item {
                 Card(
@@ -344,6 +295,62 @@ fun StatsScreen(
                         },
                         text = { Text("Senaste 30 dagarna", fontWeight = FontWeight.SemiBold) }
                     )
+                }
+            }
+
+            // Plain-language weekly / monthly insights + weight correlation
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stats_insights_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = EmeraldPrimary.copy(alpha = 0.10f)
+                    ),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.32f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldPrimary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = periodInsights.title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = periodInsights.proteinSummaryLine,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = periodInsights.calorieAndWeightLine,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 

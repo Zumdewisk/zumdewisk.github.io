@@ -49,6 +49,7 @@ import com.example.ui.theme.NaringAiTheme
 
 class PermissionsRationaleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        window.decorView
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {

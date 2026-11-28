@@ -127,7 +127,7 @@ fun RecipeBuilderSheet(
     val perServingFat = remember(totalFat, servings) { totalFat / servings.coerceAtLeast(1) }
     val perServingFiber = remember(totalFiber, servings) { totalFiber / servings.coerceAtLeast(1) }
 
-    ModalBottomSheet(
+    com.example.ui.components.KeyboardAwareModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
@@ -574,6 +574,7 @@ private fun IngredientAmountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
         title = {
             Text(
                 text = entry.displayName,
@@ -582,6 +583,7 @@ private fun IngredientAmountDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.example.ui.components.KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
                 Text(
                     text = "Välj enhet och mängd",
                     style = MaterialTheme.typography.bodySmall,

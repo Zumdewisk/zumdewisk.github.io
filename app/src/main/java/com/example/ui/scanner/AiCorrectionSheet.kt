@@ -96,10 +96,11 @@ fun AiCorrectionSheet(
         "Portionsvikten är ca " to "Fel mängd (g)"
     )
 
-    ModalBottomSheet(
+    com.example.ui.components.KeyboardAwareModalBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        dismissOnBackWhenKeyboardClosed = !isSubmitting
     ) {
         Column(
             modifier = Modifier

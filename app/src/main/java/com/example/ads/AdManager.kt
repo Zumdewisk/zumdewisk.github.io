@@ -78,6 +78,7 @@ object AdManager {
      * Initierar UMP GDPR-samtyckesformulär (krävs i EU/EES) samt Google Mobile Ads SDK.
      */
     fun setupConsentAndAds(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed) return
         val appContext = activity.applicationContext
         val consentInfo = UserMessagingPlatform.getConsentInformation(activity)
 

@@ -488,7 +488,7 @@ fun FoodDiaryScreen(
     // Modal Bottom Sheet: Choose Add Method (AI Photo vs Manual Search)
     selectedCategoryForAdd?.let { category ->
         val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
+        com.example.ui.components.KeyboardAwareModalBottomSheet(
             onDismissRequest = { selectedCategoryForAdd = null },
             sheetState = sheetState
         ) {
@@ -743,7 +743,7 @@ fun FoodDiaryScreen(
             ((meal.salt * fallbackFactor) * 100.0).roundToInt() / 100.0
         }
 
-        ModalBottomSheet(
+        com.example.ui.components.KeyboardAwareModalBottomSheet(
             onDismissRequest = { mealToEdit = null },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface

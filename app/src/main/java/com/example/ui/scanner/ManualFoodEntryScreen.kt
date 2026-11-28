@@ -130,7 +130,8 @@ fun ManualFoodEntryScreen(
     allMeals: List<MealItem> = emptyList(),
     onVoiceMealAnalyzed: ((AiMealAnalysisResult, String) -> Unit)? = null,
     onSaveMeal: (MealItem) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    initialVoiceMode: Boolean = false
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -146,7 +147,7 @@ fun ManualFoodEntryScreen(
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Sök, 1 = Favoriter & Vanliga, 2 = Eget livsmedel
     var selectedMealType by remember { mutableStateOf(initialMealType) }
-    var showVoiceLogSheet by remember { mutableStateOf(false) }
+    var showVoiceLogSheet by remember(initialVoiceMode) { mutableStateOf(initialVoiceMode) }
 
     // Search and filter state
     var searchQuery by remember { mutableStateOf("") }
@@ -1035,7 +1036,7 @@ private fun PortionQuantityConfigSheet(
         food.toIngredient(effectiveGrams)
     }
 
-    ModalBottomSheet(
+    com.example.ui.components.KeyboardAwareModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

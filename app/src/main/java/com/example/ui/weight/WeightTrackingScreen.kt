@@ -1,6 +1,7 @@
 package com.example.ui.weight
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -40,13 +43,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,7 +82,9 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WeightLog
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MintAccent
+import com.example.ui.util.triggerConfirmationHaptic
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -91,15 +98,25 @@ fun WeightTrackingScreen(
     weightLogs: List<WeightLog>,
     onLogWeight: (weightKg: Double, date: String, note: String) -> Unit,
     onDeleteLog: (logId: String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit = {},
+    showTopBar: Boolean = true,
+    onSaveTargetWeight: (Double?) -> Unit = {}
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedTimeframeIndex by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar, 2 = 90 dagar, 3 = Alla
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
 
+    val view = LocalView.current
     val today = remember { LocalDate.now() }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
     val todayStr = remember(today) { today.format(dateFormatter) }
+    val savedTargetWeight = userProfile?.targetWeightKg
+    var targetWeightInput by remember(savedTargetWeight) {
+        mutableStateOf(
+            if (savedTargetWeight != null) String.format(Locale.US, "%.1f", savedTargetWeight) else ""
+        )
+    }
+    var targetWeightError by remember { mutableStateOf<String?>(null) }
 
     // Filter logs according to selected timeframe
     val filteredLogs = remember(weightLogs, selectedTimeframeIndex) {
@@ -143,28 +160,40 @@ fun WeightTrackingScreen(
         else -> "Fetma"
     }
 
+    val projection = remember(currentWeight, savedTargetWeight, weightLogs, today) {
+        WeightProjectionCalculator.calculate(
+            currentWeightKg = currentWeight,
+            targetWeightKg = savedTargetWeight,
+            weightLogs = weightLogs,
+            today = today
+        )
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.MonitorWeight,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Viktspårning och framsteg", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("weight_back_button")) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Tillbaka")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
+            if (showTopBar) {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.MonitorWeight,
+                                contentDescription = null,
+                                tint = EmeraldPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Viktspårning och framsteg", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("weight_back_button")) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Tillbaka")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                )
+            }
         },
         floatingActionButton = {
             Button(
@@ -299,17 +328,190 @@ fun WeightTrackingScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             WeightStatPill(
-                                label = "Mål",
-                                value = when (userProfile?.goalType) {
+                                label = "Målvikt",
+                                value = if (savedTargetWeight != null) {
+                                    "${com.example.ui.util.formatWeightKg(savedTargetWeight)} kg"
+                                } else {
+                                    "Ej satt"
+                                },
+                                subtext = when (userProfile?.goalType) {
                                     "lose_weight" -> "Gå ner"
                                     "gain_weight" -> "Gå upp"
                                     "build_muscle" -> "Muskler"
                                     else -> "Behålla"
                                 },
-                                subtext = "${userProfile?.targetCalories ?: 2200} kcal",
-                                valueColor = MaterialTheme.colorScheme.onSurface,
+                                valueColor = if (savedTargetWeight != null) MacroCarbs else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Target Weight & Trend Forecast Card
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("weight_goal_projection_card"),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.35f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MacroCarbs.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Flag,
+                                        contentDescription = null,
+                                        tint = MacroCarbs,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Målvikt & prognos",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Visar mållinje i grafen & beräknat måldatum",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (savedTargetWeight != null) {
+                                TextButton(
+                                    onClick = {
+                                        targetWeightInput = ""
+                                        targetWeightError = null
+                                        triggerConfirmationHaptic(view)
+                                        onSaveTargetWeight(null)
+                                    },
+                                    modifier = Modifier.testTag("clear_target_weight_button")
+                                ) {
+                                    Text("Rensa", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = targetWeightInput,
+                                onValueChange = {
+                                    targetWeightInput = it
+                                    targetWeightError = null
+                                },
+                                label = { Text("Målvikt (kg)") },
+                                placeholder = { Text("T.ex. 70.0") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("target_weight_input")
+                            )
+
+                            Button(
+                                onClick = {
+                                    val trimmed = targetWeightInput.trim()
+                                    if (trimmed.isEmpty()) {
+                                        targetWeightError = null
+                                        triggerConfirmationHaptic(view)
+                                        onSaveTargetWeight(null)
+                                        return@Button
+                                    }
+                                    val parsed = trimmed.replace(',', '.').toDoubleOrNull()
+                                    if (parsed == null || parsed < 20.0 || parsed > 350.0) {
+                                        targetWeightError = "Ange en giltig målvikt mellan 20 och 350 kg."
+                                    } else {
+                                        targetWeightError = null
+                                        triggerConfirmationHaptic(view)
+                                        onSaveTargetWeight(parsed)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldPrimary,
+                                    contentColor = Color.Black
+                                ),
+                                modifier = Modifier
+                                    .height(54.dp)
+                                    .testTag("save_target_weight_button")
+                            ) {
+                                Text("Spara", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        targetWeightError?.let { err ->
+                            Text(
+                                text = err,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (projection.isGoalReached || projection.isMovingTowardTarget) {
+                                EmeraldPrimary.copy(alpha = 0.11f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (projection.isGoalReached || projection.isMovingTowardTarget) {
+                                    EmeraldPrimary.copy(alpha = 0.30f)
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("weight_projection_summary")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = projection.headline,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (projection.isGoalReached || projection.isMovingTowardTarget) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = projection.detail,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -406,6 +608,7 @@ fun WeightTrackingScreen(
                         } else {
                             WeightProgressLineChart(
                                 logs = filteredLogs,
+                                targetWeightKg = savedTargetWeight,
                                 selectedPointIndex = selectedPointIndex,
                                 onPointSelected = { selectedPointIndex = it }
                             )
@@ -508,6 +711,7 @@ fun WeightTrackingScreen(
 @Composable
 private fun WeightProgressLineChart(
     logs: List<WeightLog>,
+    targetWeightKg: Double? = null,
     selectedPointIndex: Int?,
     onPointSelected: (Int?) -> Unit
 ) {
@@ -515,20 +719,38 @@ private fun WeightProgressLineChart(
     if (points.isEmpty()) return
 
     val weights = remember(points) { points.map { it.weightKg } }
-    val minWeight = remember(weights) { (weights.minOrNull() ?: 70.0) - 1.5 }
-    val maxWeight = remember(weights) { (weights.maxOrNull() ?: 80.0) + 1.5 }
+    val allReferenceWeights = remember(weights, targetWeightKg) {
+        if (targetWeightKg != null) weights + targetWeightKg else weights
+    }
+    val minWeight = remember(allReferenceWeights) { (allReferenceWeights.minOrNull() ?: 70.0) - 1.5 }
+    val maxWeight = remember(allReferenceWeights) { (allReferenceWeights.maxOrNull() ?: 80.0) + 1.5 }
     val weightRange = remember(minWeight, maxWeight) { (maxWeight - minWeight).coerceAtLeast(1.0) }
 
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Max ${com.example.ui.util.formatWeightKg(weights.maxOrNull() ?: 0.0)} kg",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (targetWeightKg != null) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MacroCarbs.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "Mållinje: ${com.example.ui.util.formatWeightKg(targetWeightKg)} kg",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MacroCarbs,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
             Text(
                 text = "Min ${com.example.ui.util.formatWeightKg(weights.minOrNull() ?: 0.0)} kg",
                 fontSize = 11.sp,
@@ -567,6 +789,19 @@ private fun WeightProgressLineChart(
                         end = Offset(w, y),
                         strokeWidth = 1.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    )
+                }
+
+                // Draw dashed Goal Line if targetWeightKg is configured
+                if (targetWeightKg != null) {
+                    val goalNormY = ((targetWeightKg - minWeight) / weightRange).toFloat().coerceIn(0f, 1f)
+                    val goalY = topPadding + usableHeight - (goalNormY * usableHeight)
+                    drawLine(
+                        color = MacroCarbs,
+                        start = Offset(0f, goalY),
+                        end = Offset(w, goalY),
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), 0f)
                     )
                 }
 
@@ -777,7 +1012,7 @@ private fun AddWeightBottomSheet(
     var noteInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
+    com.example.ui.components.KeyboardAwareModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface

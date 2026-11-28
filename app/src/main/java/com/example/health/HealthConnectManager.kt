@@ -63,8 +63,12 @@ data class DailyActivityEnergySummary(
     val manualWorkoutCalories: Int,
     val totalBurnedCalories: Int,
     val baseCalorieGoal: Int,
-    val adjustedCalorieGoal: Int
-)
+    val adjustedCalorieGoal: Int,
+    val includeBurnedCaloriesInGoal: Boolean = true
+) {
+    val effectiveExerciseBonusCalories: Int
+        get() = if (includeBurnedCaloriesInGoal) totalBurnedCalories else 0
+}
 
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
 class HealthConnectManager(private val context: Context) {
@@ -418,7 +422,8 @@ class HealthConnectManager(private val context: Context) {
             baseCalorieGoal: Int,
             weightKg: Double,
             healthConnectData: HealthConnectDailyData?,
-            manualWorkouts: List<WorkoutLog>
+            manualWorkouts: List<WorkoutLog>,
+            includeBurnedCaloriesInGoal: Boolean = true
         ): DailyActivityEnergySummary {
             val steps = healthConnectData?.steps ?: 0L
             val stepEstimatedKcal = estimateStepCalories(steps, weightKg)
@@ -435,7 +440,8 @@ class HealthConnectManager(private val context: Context) {
             }
 
             val totalBurned = (hcContributionKcal + manualUnsyncedKcal).coerceAtLeast(0)
-            val adjustedGoal = (baseCalorieGoal + totalBurned).coerceIn(500, 12000)
+            val addedCalories = if (includeBurnedCaloriesInGoal) totalBurned else 0
+            val adjustedGoal = (baseCalorieGoal + addedCalories).coerceIn(500, 12000)
 
             return DailyActivityEnergySummary(
                 steps = steps,
@@ -444,7 +450,8 @@ class HealthConnectManager(private val context: Context) {
                 manualWorkoutCalories = manualUnsyncedKcal,
                 totalBurnedCalories = totalBurned,
                 baseCalorieGoal = baseCalorieGoal,
-                adjustedCalorieGoal = adjustedGoal
+                adjustedCalorieGoal = adjustedGoal,
+                includeBurnedCaloriesInGoal = includeBurnedCaloriesInGoal
             )
         }
     }

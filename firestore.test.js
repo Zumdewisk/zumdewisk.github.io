@@ -83,6 +83,65 @@ test("Authenticated user: cannot read another user's profile", async () => {
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
 });
 
+test("Authenticated user: can update custom macros, targetWeightKg, and addBurnedCaloriesToGoal on own profile", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const userRef = aliceDb.collection("users").doc(ALICE_UID);
+  const created = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    userRef.set({
+      userId: ALICE_UID,
+      email: "alice@test.com",
+      displayName: "Alice",
+      age: 29,
+      heightCm: 172,
+      weightKg: 74.0,
+      targetWeightKg: 68.5,
+      activityLevel: "moderate",
+      goalType: "lose_weight",
+      targetCalories: 1950,
+      targetProteinG: 160,
+      targetCarbsG: 180,
+      targetFatG: 65,
+      targetWaterMl: 2500,
+      customMacrosEnabled: true,
+      addBurnedCaloriesToGoal: false,
+      isCarbCyclingEnabled: false,
+      isTodayTrainingDay: true,
+      restDayCalories: 1800,
+      restDayProteinG: 160,
+      restDayCarbsG: 140,
+      restDayFatG: 65,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Partial toggle update for addBurnedCaloriesToGoal
+  await assertSucceeds(
+    userRef.update({
+      addBurnedCaloriesToGoal: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Partial update for targetWeightKg
+  await assertSucceeds(
+    userRef.update({
+      targetWeightKg: 70.0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Out-of-bounds targetWeightKg must be rejected
+  await assertFails(
+    userRef.update({
+      targetWeightKg: 10.0,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+
 test("Authenticated user: can add and list own meals", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   await assertSucceeds(
@@ -293,5 +352,99 @@ test("Authenticated user: Bob cannot read or write Alice's AI corrections", asyn
     })
   );
 });
+
+test("Authenticated user: can save and partially update own notification_settings (FCM token & preferences)", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+  const prefRef = aliceDb.collection("users").doc(ALICE_UID).collection("notification_settings").doc("preferences");
+
+  await assertSucceeds(
+    prefRef.set({
+      userId: ALICE_UID,
+      fcmToken: "fcm_test_token_12345",
+      mealRemindersEnabled: true,
+      waterRemindersEnabled: true,
+      breakfastHour: 8,
+      lunchHour: 12,
+      dinnerHour: 18,
+      waterIntervalHours: 2,
+      waterStartHour: 8,
+      waterEndHour: 21,
+      timezoneOffsetMinutes: 60,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(prefRef.get());
+
+  // Partial token refresh update
+  await assertSucceeds(
+    prefRef.update({
+      fcmToken: "fcm_rotated_token_67890",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Partial toggle/schedule update
+  await assertSucceeds(
+    prefRef.update({
+      mealRemindersEnabled: false,
+      waterIntervalHours: 3,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject immutable createdAt mutation
+  await assertFails(
+    prefRef.update({
+      createdAt: new Date(Date.now() - 100),
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+
+  // Reject out-of-bounds water interval
+  await assertFails(
+    prefRef.update({
+      waterIntervalHours: 99,
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+
+  // Reject ghost/shadow field
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notification_settings").doc("bad_doc").set({
+      userId: ALICE_UID,
+      mealRemindersEnabled: true,
+      waterRemindersEnabled: true,
+      isAdmin: true,
+      createdAt: created,
+    })
+  );
+});
+
+test("Authenticated user: Bob cannot read or write Alice's notification_settings", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("users").doc(ALICE_UID).collection("notification_settings").doc("preferences").set({
+      userId: ALICE_UID,
+      fcmToken: "alice_secret_token",
+      mealRemindersEnabled: true,
+      waterRemindersEnabled: true,
+      createdAt: new Date(Date.now() - 10000),
+      updatedAt: new Date(Date.now() - 10000),
+    });
+  });
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notification_settings").doc("preferences").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("notification_settings").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notification_settings").doc("preferences").update({
+      fcmToken: "hijacked",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
 
 

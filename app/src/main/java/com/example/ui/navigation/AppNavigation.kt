@@ -19,11 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.HorizontalDivider
@@ -53,14 +54,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.LaunchedEffect
+import com.example.NotificationLaunchEvent
 import com.example.data.model.MealItem
+import com.example.data.model.NotificationSettings
 import com.example.data.model.UserProfile
 import com.example.data.model.WorkoutLog
 import com.example.data.repository.AiMealAnalysisResult
@@ -69,10 +76,19 @@ import com.example.data.repository.NutritionRepository
 import com.example.health.HealthConnectAvailability
 import com.example.health.HealthConnectDailyData
 import com.example.health.HealthConnectManager
-import com.example.ui.activity.ActivityAndWorkoutScreen
+import com.example.notifications.FcmReminderManager
+import com.example.notifications.MealReminderSlot
+import com.example.notifications.ReminderNotificationHelper
+import com.example.notifications.ReminderPayloadParser
+import com.example.ui.activity.TrainingAndHealthScreen
 import com.example.ui.assistant.AiAssistantScreen
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.AdMobBannerAd
+import com.example.ui.components.DismissKeyboardOnBackHandler
+import com.example.ui.components.HomeLogSpeedDial
+import com.example.ui.components.dismissSoftwareKeyboard
+import com.example.ui.components.isComposeOrWindowImeVisible
+import com.example.ui.components.isSoftwareKeyboardVisible
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.diary.FoodDiaryScreen
 import com.example.ui.profile.ProfileScreen
@@ -81,8 +97,10 @@ import com.example.ui.scanner.FoodScannerScreen
 import com.example.ui.scanner.ManualFoodEntryScreen
 import com.example.ui.scanner.MealAnalysisReviewScreen
 import com.example.ui.stats.StatsScreen
+import com.example.ui.stats.StreakManager
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.util.triggerConfirmationHaptic
 import com.example.update.AppUpdateManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -94,7 +112,9 @@ import java.time.format.DateTimeFormatter
 fun AppNavigation(
     currentUserId: String,
     aiNutritionService: AiNutritionService? = null,
-    appUpdateManager: AppUpdateManager? = null
+    appUpdateManager: AppUpdateManager? = null,
+    pendingNotificationEvent: NotificationLaunchEvent? = null,
+    onNotificationEventConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -135,9 +155,26 @@ fun AppNavigation(
     val todayWorkouts by repository.observeWorkoutLogsForDate(selectedDateStr).collectAsState(initial = emptyList())
     val recipes by repository.observeRecipes().collectAsState(initial = emptyList())
     val aiCorrections by repository.observeAiCorrections().collectAsState(initial = emptyList())
+    val remoteNotificationSettings by repository.observeNotificationSettings().collectAsState(initial = null)
+    val effectiveNotificationSettings = remoteNotificationSettings ?: remember(currentUserId) {
+        FcmReminderManager.readCachedSettings(context).copy(userId = currentUserId)
+    }
+    var fcmToken by remember(currentUserId) {
+        mutableStateOf(FcmReminderManager.getCachedFcmToken(context))
+    }
 
     LaunchedEffect(aiCorrections) {
         effectiveAiNutritionService.updateLearnedCorrections(aiCorrections)
+    }
+
+    LaunchedEffect(selectedDateStr, todayMeals, currentWaterMl, userProfile?.targetWaterMl) {
+        FcmReminderManager.updateTodayProgressCache(
+            context = context,
+            dateStr = selectedDateStr,
+            loggedMealTypes = todayMeals.map { it.mealType.lowercase() }.toSet(),
+            waterMl = currentWaterMl,
+            targetWaterMl = userProfile?.targetWaterMl ?: 2500
+        )
     }
 
     val latestWeightKg = remember(weightLogs, userProfile) {
@@ -195,11 +232,19 @@ fun AppNavigation(
     }
 
     val activityEnergySummary = remember(userProfile, latestWeightKg, hcDailyData, todayWorkouts) {
+        val isCarbCycling = userProfile?.isCarbCyclingEnabled == true
+        val isTrainingDay = userProfile?.isTodayTrainingDay ?: true
+        val baseCaloriesForToday = if (isCarbCycling && !isTrainingDay) {
+            userProfile?.restDayCalories ?: 1900
+        } else {
+            userProfile?.targetCalories ?: 2200
+        }
         HealthConnectManager.calculateDailyActivityEnergy(
-            baseCalorieGoal = userProfile?.targetCalories ?: 2200,
+            baseCalorieGoal = baseCaloriesForToday,
             weightKg = latestWeightKg ?: 75.0,
             healthConnectData = hcDailyData,
-            manualWorkouts = todayWorkouts
+            manualWorkouts = todayWorkouts,
+            includeBurnedCaloriesInGoal = userProfile?.addBurnedCaloriesToGoal ?: true
         )
     }
 
@@ -234,10 +279,15 @@ fun AppNavigation(
     var diaryFocusTrigger by rememberSaveable { mutableIntStateOf(0) }
     var autoLaunchCamera by rememberSaveable { mutableStateOf(false) }
     var autoLaunchGallery by rememberSaveable { mutableStateOf(false) }
+    var initialScannerMode by rememberSaveable { mutableIntStateOf(0) }
+    var initialManualVoiceMode by rememberSaveable { mutableStateOf(false) }
+    var isHomeLogMenuExpanded by remember { mutableStateOf(false) }
 
     val navigateAfterMealEntry: (String?) -> Unit = { categoryToFocus ->
         autoLaunchCamera = false
         autoLaunchGallery = false
+        initialScannerMode = 0
+        initialManualVoiceMode = false
         if (mealEntryOriginScreen == Screen.Diary) {
             diaryFocusCategory = categoryToFocus ?: selectedMealCategoryForAdd
             diaryFocusTrigger++
@@ -256,10 +306,12 @@ fun AppNavigation(
         AiNutritionService.lastImageUrl = ""
         autoLaunchCamera = false
         autoLaunchGallery = false
+        initialScannerMode = 0
+        initialManualVoiceMode = false
         currentScreen = Screen.AnalysisReview
     }
 
-    // Initialize initial user profile if non-existent
+    // Initialize initial user profile & notification settings if non-existent, and sync FCM
     androidx.compose.runtime.LaunchedEffect(currentUserId) {
         val existingProfile = repository.getUserProfile().getOrNull()
         if (existingProfile == null) {
@@ -282,11 +334,82 @@ fun AppNavigation(
             )
             repository.saveUserProfile(defaultProfile)
         }
+
+        val existingNotificationSettings = repository.getNotificationSettings().getOrNull()
+        val initialSettings = existingNotificationSettings ?: FcmReminderManager.readCachedSettings(context).copy(
+            userId = currentUserId
+        )
+        if (existingNotificationSettings == null) {
+            repository.saveNotificationSettings(initialSettings)
+        }
+        val syncedToken = FcmReminderManager.syncFcmRegistrationAndTopics(
+            context = context,
+            settings = initialSettings,
+            repository = repository
+        )
+        if (syncedToken.isNotBlank()) {
+            fcmToken = syncedToken
+        }
     }
 
-    // Back handlers for secondary screens
+    LaunchedEffect(
+        remoteNotificationSettings?.mealRemindersEnabled,
+        remoteNotificationSettings?.waterRemindersEnabled,
+        remoteNotificationSettings?.breakfastHour,
+        remoteNotificationSettings?.lunchHour,
+        remoteNotificationSettings?.dinnerHour,
+        remoteNotificationSettings?.waterIntervalHours
+    ) {
+        val remote = remoteNotificationSettings ?: return@LaunchedEffect
+        FcmReminderManager.cacheSettings(context, remote)
+        FcmReminderManager.syncWorkManager(context, remote.mealRemindersEnabled || remote.waterRemindersEnabled)
+        FcmReminderManager.syncFcmTopics(remote)
+        if (remote.fcmToken.isNotBlank()) {
+            fcmToken = remote.fcmToken
+        }
+    }
+
+    LaunchedEffect(pendingNotificationEvent?.id) {
+        val event = pendingNotificationEvent ?: return@LaunchedEffect
+        val today = LocalDate.now()
+        selectedDateObj = today
+        when (event.action) {
+            ReminderPayloadParser.ACTION_LOG_MEAL -> {
+                mealEntryOriginScreen = Screen.Dashboard
+                selectedMealCategoryForAdd = event.mealType.ifBlank { "lunch" }
+                initialManualVoiceMode = false
+                currentScreen = Screen.ManualEntry
+            }
+            ReminderPayloadParser.ACTION_QUICK_ADD_WATER -> {
+                currentScreen = Screen.Dashboard
+                repository.logWater(250, today.format(dateFormatter))
+                snackbarHostState.showSnackbar("+250 ml vatten loggat från påminnelse!")
+            }
+            ReminderPayloadParser.ACTION_OPEN_WATER,
+            ReminderPayloadParser.ACTION_OPEN_DASHBOARD -> {
+                currentScreen = Screen.Dashboard
+            }
+        }
+        onNotificationEventConsumed()
+    }
+
+    val view = LocalView.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val imeVisible = isComposeOrWindowImeVisible()
+
+    LaunchedEffect(currentScreen) {
+        isHomeLogMenuExpanded = false
+        dismissSoftwareKeyboard(view, keyboardController, focusManager)
+    }
+
+    // Back handlers for secondary screens: dismiss keyboard first if open, otherwise navigate back
     if (currentScreen != Screen.Dashboard) {
         BackHandler {
+            if (imeVisible || isSoftwareKeyboardVisible(view)) {
+                dismissSoftwareKeyboard(view, keyboardController, focusManager)
+                return@BackHandler
+            }
             when (currentScreen) {
                 Screen.AnalysisReview -> {
                     pendingAnalysisResult = null
@@ -302,6 +425,8 @@ fun AppNavigation(
                 }
             }
         }
+    } else {
+        DismissKeyboardOnBackHandler()
     }
 
     Box(
@@ -321,7 +446,13 @@ fun AppNavigation(
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
                 ) {
-                    val isMainTab = currentScreen in listOf(Screen.Dashboard, Screen.Diary, Screen.Stats, Screen.Profile)
+                    val isMainTab = currentScreen in listOf(
+                        Screen.Dashboard,
+                        Screen.Diary,
+                        Screen.Activity,
+                        Screen.Stats,
+                        Screen.Profile
+                    )
                     if (isMainTab) {
                         HorizontalDivider(
                             thickness = 1.dp,
@@ -351,7 +482,15 @@ fun AppNavigation(
                                     contentDescription = "Hem"
                                 )
                             },
-                            label = { Text("Hem", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                            label = {
+                                Text(
+                                    text = "Hem",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -375,7 +514,15 @@ fun AppNavigation(
                                     contentDescription = "Dagbok"
                                 )
                             },
-                            label = { Text("Dagbok", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                            label = {
+                                Text(
+                                    text = "Dagbok",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -384,49 +531,36 @@ fun AppNavigation(
                             modifier = Modifier.testTag("nav_item_diary")
                         )
 
-                        // 3. Logga (Center Prominent Camera Button)
+                        // 3. Träning
                         NavigationBarItem(
-                            selected = currentScreen == Screen.LogFood,
+                            selected = currentScreen == Screen.Activity,
                             onClick = {
-                                mealEntryOriginScreen = Screen.Dashboard
-                                autoLaunchCamera = true
-                                autoLaunchGallery = false
-                                if (currentScreen != Screen.LogFood) {
-                                    currentScreen = Screen.LogFood
+                                if (currentScreen != Screen.Activity) {
+                                    currentScreen = Screen.Activity
                                     activity?.let { AdManager.onTabSwitched(it) }
                                 }
                             },
                             icon = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .shadow(6.dp, CircleShape)
-                                        .clip(CircleShape)
-                                        .background(EmeraldPrimary),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CameraAlt,
-                                        contentDescription = "Fotografera mat",
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (currentScreen == Screen.Activity) Icons.Filled.FitnessCenter else Icons.Outlined.FitnessCenter,
+                                    contentDescription = "Träning"
+                                )
                             },
                             label = {
                                 Text(
-                                    "Logga",
+                                    text = "Träning",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = Color.Transparent
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
                             ),
-                            modifier = Modifier.testTag("nav_item_log_camera")
+                            modifier = Modifier.testTag("nav_item_training")
                         )
 
                         // 4. Statistik
@@ -444,7 +578,15 @@ fun AppNavigation(
                                     contentDescription = "Statistik"
                                 )
                             },
-                            label = { Text("Statistik", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                            label = {
+                                Text(
+                                    text = "Statistik",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -468,7 +610,15 @@ fun AppNavigation(
                                     contentDescription = "Profil"
                                 )
                             },
-                            label = { Text("Profil", fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                            label = {
+                                Text(
+                                    text = "Profil",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -509,17 +659,14 @@ fun AppNavigation(
                                 snackbarHostState.showSnackbar("+$ml ml vatten registrerat!")
                             }
                         },
-                        onOpenAiCamera = {
-                            mealEntryOriginScreen = Screen.Dashboard
-                            autoLaunchCamera = true
-                            autoLaunchGallery = false
-                            currentScreen = Screen.LogFood
-                        },
-                        onOpenAiGallery = {
-                            mealEntryOriginScreen = Screen.Dashboard
-                            autoLaunchCamera = false
-                            autoLaunchGallery = true
-                            currentScreen = Screen.LogFood
+                        onUndoWater = { ml ->
+                            coroutineScope.launch {
+                                val res = repository.reduceWater(ml, selectedDateStr)
+                                val removed = res.getOrDefault(0)
+                                if (removed > 0) {
+                                    snackbarHostState.showSnackbar("-$removed ml vatten borttaget")
+                                }
+                            }
                         },
                         onOpenAiAssistant = {
                             currentScreen = Screen.AiAssistant
@@ -527,24 +674,22 @@ fun AppNavigation(
                         onLogMealCategory = { category ->
                             mealEntryOriginScreen = Screen.Dashboard
                             selectedMealCategoryForAdd = category
+                            initialManualVoiceMode = false
                             currentScreen = Screen.ManualEntry
                         },
                         onNavigateToDiary = {
                             currentScreen = Screen.Diary
                         },
-                        latestWeightKg = latestWeightKg,
-                        onNavigateToWeight = {
-                            currentScreen = Screen.Weight
-                        },
                         activitySummary = activityEnergySummary,
-                        todayWorkoutsCount = todayWorkouts.size + (hcDailyData?.workouts?.count { !it.isFromNaringAi } ?: 0),
-                        hasHealthConnectPermission = hasHcReadPermission,
-                        onNavigateToActivity = {
-                            currentScreen = Screen.Activity
-                        },
                         savedRecipesCount = recipes.size,
                         onNavigateToRecipesAndPlans = {
                             currentScreen = Screen.RecipesAndPlans
+                        },
+                        streakDays = remember(allMeals) {
+                            StreakManager.calculateStreak(allMeals.map { it.date }.toSet())
+                        },
+                        allLoggedDates = remember(allMeals) {
+                            allMeals.map { it.date }.toSet()
                         }
                     )
                 }
@@ -559,6 +704,7 @@ fun AppNavigation(
                         onAddMealWithAi = { cat ->
                             mealEntryOriginScreen = Screen.Diary
                             selectedMealCategoryForAdd = cat
+                            initialScannerMode = 0
                             autoLaunchCamera = true
                             autoLaunchGallery = false
                             currentScreen = Screen.LogFood
@@ -566,6 +712,7 @@ fun AppNavigation(
                         onAddMealManual = { cat ->
                             mealEntryOriginScreen = Screen.Diary
                             selectedMealCategoryForAdd = cat
+                            initialManualVoiceMode = false
                             currentScreen = Screen.ManualEntry
                         },
                         onDeleteMeal = { mealId ->
@@ -580,8 +727,11 @@ fun AppNavigation(
                                     mealId = "",
                                     date = targetDate
                                 )
-                                repository.addMeal(copied)
-                                snackbarHostState.showSnackbar("Måltid kopierades till $targetDate")
+                                val res = repository.addMeal(copied)
+                                if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
+                                    snackbarHostState.showSnackbar("Måltid kopierades till $targetDate")
+                                }
                             }
                         },
                         onUpdateMeal = { updatedMeal ->
@@ -631,6 +781,7 @@ fun AppNavigation(
                                 }
                                 val res = repository.addMealsBatch(copies)
                                 if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
                                     snackbarHostState.showSnackbar("$label (${copies.size} st) kopierades!")
                                 } else {
                                     snackbarHostState.showSnackbar("Kunde inte kopiera måltider: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
@@ -656,9 +807,7 @@ fun AppNavigation(
                                 // fallback
                             }
                         },
-                        onNavigateToWeight = {
-                            currentScreen = Screen.Weight
-                        }
+                        weightLogs = weightLogs
                     )
                 }
 
@@ -679,15 +828,33 @@ fun AppNavigation(
                             }
                         },
                         onBack = {
-                            currentScreen = Screen.Dashboard
+                            currentScreen = Screen.Activity
+                        },
+                        onSaveTargetWeight = { newTargetWeight ->
+                            coroutineScope.launch {
+                                val res = repository.updateTargetWeight(newTargetWeight)
+                                if (res.isSuccess) {
+                                    val msg = if (newTargetWeight != null) {
+                                        "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
+                                    } else {
+                                        "Målvikt rensad"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte spara målvikt")
+                                }
+                            }
                         }
                     )
                 }
 
                 is Screen.Activity -> {
-                    ActivityAndWorkoutScreen(
+                    TrainingAndHealthScreen(
                         currentDate = selectedDateStr,
                         formattedDateDisplay = formattedDisplayDate,
+                        onPreviousDay = { selectedDateObj = selectedDateObj.minusDays(1) },
+                        onNextDay = { selectedDateObj = selectedDateObj.plusDays(1) },
+                        userProfile = userProfile,
                         userWeightKg = latestWeightKg ?: 75.0,
                         healthConnectAvailability = hcAvailability,
                         hasHealthConnectReadPermission = hasHcReadPermission,
@@ -735,7 +902,13 @@ fun AppNavigation(
                                 val repoRes = repository.addWorkoutLog(workout)
                                 if (repoRes.isSuccess) {
                                     if (synced) refreshHealthConnectData(selectedDateObj)
-                                    snackbarHostState.showSnackbar("Träningspass sparat (+$caloriesBurned kcal till dagens mål)!")
+                                    val includeBurned = userProfile?.addBurnedCaloriesToGoal ?: true
+                                    val msg = if (includeBurned) {
+                                        "Träningspass sparat (+$caloriesBurned kcal till dagens mål)!"
+                                    } else {
+                                        "Träningspass sparat ($caloriesBurned kcal förbrända • fast dagsmål aktivt)!"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
                                 } else {
                                     snackbarHostState.showSnackbar("Kunde inte spara träningspass: ${repoRes.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                                 }
@@ -747,8 +920,48 @@ fun AppNavigation(
                                 snackbarHostState.showSnackbar("Träningspass raderades")
                             }
                         },
-                        onBack = {
-                            currentScreen = Screen.Dashboard
+                        weightLogs = weightLogs,
+                        onLogWeight = { weight, date, note ->
+                            coroutineScope.launch {
+                                repository.logWeight(weight, date, note)
+                                snackbarHostState.showSnackbar("Vikt $weight kg sparad!")
+                            }
+                        },
+                        onDeleteWeightLog = { logId ->
+                            coroutineScope.launch {
+                                repository.deleteWeightLog(logId)
+                                snackbarHostState.showSnackbar("Viktlogg raderades")
+                            }
+                        },
+                        onToggleAddBurnedCalories = { enabled ->
+                            coroutineScope.launch {
+                                val res = repository.updateAddBurnedCaloriesToGoal(enabled)
+                                if (res.isSuccess) {
+                                    val msg = if (enabled) {
+                                        "Träningskalorier läggs nu till i dagsmålet"
+                                    } else {
+                                        "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel")
+                                }
+                            }
+                        },
+                        onSaveTargetWeight = { newTargetWeight ->
+                            coroutineScope.launch {
+                                val res = repository.updateTargetWeight(newTargetWeight)
+                                if (res.isSuccess) {
+                                    val msg = if (newTargetWeight != null) {
+                                        "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
+                                    } else {
+                                        "Målvikt rensad"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte spara målvikt")
+                                }
+                            }
                         }
                     )
                 }
@@ -785,6 +998,7 @@ fun AppNavigation(
                             coroutineScope.launch {
                                 val res = repository.addMeal(meal)
                                 if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
                                     snackbarHostState.showSnackbar("'${meal.name}' loggad i dagboken!")
                                 } else {
                                     snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
@@ -796,6 +1010,7 @@ fun AppNavigation(
                                 val mealsToLog = plan.toMealItems(selectedDateStr)
                                 val res = repository.addMealsBatch(mealsToLog)
                                 if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
                                     snackbarHostState.showSnackbar("Hela dagsschemat (${mealsToLog.size} måltider) loggades!")
                                     currentScreen = Screen.Dashboard
                                 } else {
@@ -834,7 +1049,69 @@ fun AppNavigation(
                                 }
                             }
                         },
-                        appUpdateManager = appUpdateManager
+                        appUpdateManager = appUpdateManager,
+                        notificationSettings = effectiveNotificationSettings,
+                        fcmToken = fcmToken,
+                        onSaveNotificationSettings = { updatedSettings ->
+                            coroutineScope.launch {
+                                val enriched = updatedSettings.copy(
+                                    userId = currentUserId,
+                                    fcmToken = fcmToken.ifBlank { updatedSettings.fcmToken },
+                                    timezoneOffsetMinutes = java.util.TimeZone.getDefault()
+                                        .getOffset(System.currentTimeMillis()) / 60_000
+                                )
+                                FcmReminderManager.cacheSettings(context, enriched)
+                                FcmReminderManager.syncWorkManager(
+                                    context,
+                                    enriched.mealRemindersEnabled || enriched.waterRemindersEnabled
+                                )
+                                val saveRes = repository.saveNotificationSettings(enriched)
+                                val syncedToken = FcmReminderManager.syncFcmRegistrationAndTopics(
+                                    context = context,
+                                    settings = enriched,
+                                    repository = repository
+                                )
+                                if (syncedToken.isNotBlank()) {
+                                    fcmToken = syncedToken
+                                }
+                                if (saveRes.isSuccess) {
+                                    snackbarHostState.showSnackbar("Påminnelseinställningar sparade!")
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte spara i molnet – sparat lokalt")
+                                }
+                            }
+                        },
+                        onSendTestMealReminder = {
+                            ReminderNotificationHelper.showMealSlotReminder(context, MealReminderSlot.LUNCH)
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Testnotis för måltid skickad!")
+                            }
+                        },
+                        onSendTestWaterReminder = {
+                            ReminderNotificationHelper.showWaterProgressReminder(
+                                context = context,
+                                currentWaterMl = currentWaterMl,
+                                targetWaterMl = userProfile?.targetWaterMl ?: 2500
+                            )
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("Testnotis för vatten skickad!")
+                            }
+                        },
+                        onToggleAddBurnedCalories = { enabled ->
+                            coroutineScope.launch {
+                                val res = repository.updateAddBurnedCaloriesToGoal(enabled)
+                                if (res.isSuccess) {
+                                    val msg = if (enabled) {
+                                        "Träningskalorier läggs nu till i dagsmålet"
+                                    } else {
+                                        "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel")
+                                }
+                            }
+                        }
                     )
                 }
 
@@ -848,18 +1125,22 @@ fun AppNavigation(
                             AiNutritionService.lastImageUrl = imageUrl
                             autoLaunchCamera = false
                             autoLaunchGallery = false
+                            initialScannerMode = 0
                             currentScreen = Screen.AnalysisReview
                         },
                         onManualSearchRequested = {
                             autoLaunchCamera = false
                             autoLaunchGallery = false
+                            initialScannerMode = 0
+                            initialManualVoiceMode = false
                             currentScreen = Screen.ManualEntry
                         },
                         onDismiss = {
                             navigateAfterMealEntry(null)
                         },
                         autoLaunchCamera = autoLaunchCamera,
-                        autoLaunchGallery = autoLaunchGallery
+                        autoLaunchGallery = autoLaunchGallery,
+                        initialScanMode = initialScannerMode
                     )
                 }
 
@@ -875,7 +1156,10 @@ fun AppNavigation(
                         imageUrl = pendingMealImageUrl.ifBlank { AiNutritionService.lastImageUrl },
                         onSaveMeal = { meal ->
                             coroutineScope.launch {
-                                repository.addMeal(meal)
+                                val res = repository.addMeal(meal)
+                                if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
+                                }
                                 snackbarHostState.showSnackbar("Måltid '${meal.name}' sparad i dagboken!")
                                 pendingAnalysisResult = null
                                 AiNutritionService.lastAnalysisResult = null
@@ -919,14 +1203,18 @@ fun AppNavigation(
                         onVoiceMealAnalyzed = openVoiceMealReview,
                         onSaveMeal = { meal ->
                             coroutineScope.launch {
-                                repository.addMeal(meal)
+                                val res = repository.addMeal(meal)
+                                if (res.isSuccess) {
+                                    triggerConfirmationHaptic(view)
+                                }
                                 snackbarHostState.showSnackbar("'${meal.name}' loggad!")
                                 navigateAfterMealEntry(meal.mealType)
                             }
                         },
                         onBack = {
                             navigateAfterMealEntry(null)
-                        }
+                        },
+                        initialVoiceMode = initialManualVoiceMode
                     )
                 }
 
@@ -941,6 +1229,50 @@ fun AppNavigation(
                         }
                     )
                 }
+            }
+
+            if (currentScreen == Screen.Dashboard) {
+                val activity = context as? Activity
+                HomeLogSpeedDial(
+                    expanded = isHomeLogMenuExpanded,
+                    onExpandedChange = { isHomeLogMenuExpanded = it },
+                    onSelectAiCamera = {
+                        mealEntryOriginScreen = Screen.Dashboard
+                        initialScannerMode = 0
+                        autoLaunchCamera = true
+                        autoLaunchGallery = false
+                        currentScreen = Screen.LogFood
+                        activity?.let { AdManager.onTabSwitched(it) }
+                    },
+                    onSelectBarcode = {
+                        mealEntryOriginScreen = Screen.Dashboard
+                        initialScannerMode = 1
+                        autoLaunchCamera = true
+                        autoLaunchGallery = false
+                        currentScreen = Screen.LogFood
+                        activity?.let { AdManager.onTabSwitched(it) }
+                    },
+                    onSelectNutritionTable = {
+                        mealEntryOriginScreen = Screen.Dashboard
+                        initialScannerMode = 2
+                        autoLaunchCamera = true
+                        autoLaunchGallery = false
+                        currentScreen = Screen.LogFood
+                        activity?.let { AdManager.onTabSwitched(it) }
+                    },
+                    onSelectManual = {
+                        mealEntryOriginScreen = Screen.Dashboard
+                        initialManualVoiceMode = false
+                        currentScreen = Screen.ManualEntry
+                        activity?.let { AdManager.onTabSwitched(it) }
+                    },
+                    onSelectVoice = {
+                        mealEntryOriginScreen = Screen.Dashboard
+                        initialManualVoiceMode = true
+                        currentScreen = Screen.ManualEntry
+                        activity?.let { AdManager.onTabSwitched(it) }
+                    }
+                )
             }
         }
     }
