@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
 import android.view.HapticFeedbackConstants
@@ -98,6 +99,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -139,6 +141,7 @@ import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -201,12 +204,66 @@ fun FoodScannerScreen(
     var scannedFoodEntry by remember { mutableStateOf<SwedishFoodEntry?>(null) }
     var lastScannedTimestamp by remember { mutableStateOf(0L) }
 
-    // Analysis & Upload State
+    // Analysis & Upload State (monotonic currentAnalysisId guards against cancelled/superseded race conditions)
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isAnalyzing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf("AI förbereder analys...") }
     var analysisJob by remember { mutableStateOf<Job?>(null) }
+    var currentAnalysisId by remember { mutableLongStateOf(0L) }
+    var activeTempImageUrl by remember { mutableStateOf("") }
+
+    fun deleteTempImageAsync(url: String) {
+        if (url.isBlank()) return
+        coroutineScope.launch(NonCancellable + Dispatchers.IO) {
+            effectiveStorageRepository.deleteMealImage(url)
+        }
+    }
+
+    fun updateSelectedPreviewBitmap(newBitmap: Bitmap?) {
+        val previous = selectedBitmap
+        selectedBitmap = newBitmap
+        if (previous != null &&
+            !previous.isRecycled &&
+            previous !== newBitmap &&
+            previous !== AiNutritionService.lastBitmap
+        ) {
+            previous.recycle()
+        }
+    }
+
+    fun beginAnalysisGeneration(initialStatus: String, previewBitmap: Bitmap? = null): Long {
+        analysisJob?.cancel()
+        analysisJob = null
+        val staleUrl = activeTempImageUrl
+        activeTempImageUrl = ""
+        if (staleUrl.isNotBlank()) {
+            deleteTempImageAsync(staleUrl)
+        }
+        currentAnalysisId++
+        val generationId = currentAnalysisId
+        if (previewBitmap != null && !previewBitmap.isRecycled) {
+            updateSelectedPreviewBitmap(previewBitmap)
+        }
+        scannedFoodEntry = null
+        errorMessage = null
+        statusMessage = initialStatus
+        isAnalyzing = true
+        return generationId
+    }
+
+    fun cancelActiveAnalysis() {
+        currentAnalysisId++
+        analysisJob?.cancel()
+        analysisJob = null
+        val staleUrl = activeTempImageUrl
+        activeTempImageUrl = ""
+        if (staleUrl.isNotBlank()) {
+            deleteTempImageAsync(staleUrl)
+        }
+        isAnalyzing = false
+        statusMessage = "AI förbereder analys..."
+    }
 
     // Refresh permission and rebind camera if returning from background or permission dialog
     DisposableEffect(lifecycleOwner) {
@@ -232,33 +289,50 @@ fun FoodScannerScreen(
     }
 
     // Barcode Lookup logic
-    fun processScannedBarcode(rawBarcode: String) {
+    fun processScannedBarcode(rawBarcode: String, existingAnalysisId: Long? = null) {
         val clean = rawBarcode.trim()
         if (clean.isBlank()) return
-        val now = System.currentTimeMillis()
-        if (now - lastScannedTimestamp < 2500L && clean == detectedBarcode) {
-            return // Debounce repeat scans of same code
+        if (existingAnalysisId == null) {
+            if (isAnalyzing) return
+            val now = System.currentTimeMillis()
+            if (now - lastScannedTimestamp < 2500L && clean == detectedBarcode) {
+                return // Debounce repeat scans of same code
+            }
+            lastScannedTimestamp = now
+        } else if (existingAnalysisId != currentAnalysisId) {
+            return
         }
-        lastScannedTimestamp = now
+
         detectedBarcode = clean
-        isAnalyzing = true
-        statusMessage = "Söker upp streckkod: $clean..."
-        errorMessage = null
+        val generationId = if (existingAnalysisId != null) {
+            errorMessage = null
+            statusMessage = "Söker upp streckkod: $clean..."
+            isAnalyzing = true
+            existingAnalysisId
+        } else {
+            beginAnalysisGeneration("Söker upp streckkod: $clean...")
+        }
 
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 
-        coroutineScope.launch {
+        analysisJob = coroutineScope.launch {
             try {
                 val result = aiNutritionService.lookupBarcodeGlobal(clean)
+                if (generationId != currentAnalysisId) return@launch
                 val entry = result.getOrNull()
                 isAnalyzing = false
                 if (entry != null) {
                     scannedFoodEntry = entry
-                    // Open interactive portion sizing sheet directly on scanner
                 } else {
                     errorMessage = "Ingen vara med streckkoden $clean hittades i databasen. Fota baksidans näringsdeklaration för att läsa in produkten direkt!"
                 }
+            } catch (e: CancellationException) {
+                if (generationId == currentAnalysisId) {
+                    isAnalyzing = false
+                }
+                throw e
             } catch (t: Throwable) {
+                if (generationId != currentAnalysisId) return@launch
                 isAnalyzing = false
                 errorMessage = "Kunde inte söka upp streckkod: ${t.localizedMessage ?: t.message}"
             }
@@ -266,17 +340,41 @@ fun FoodScannerScreen(
     }
 
     // OCR / Vision processing for nutrition facts tables on packaging back
-    fun startNutritionLabelProcessing(rawBitmap: Bitmap, barcodeHint: String? = detectedBarcode) {
+    fun startNutritionLabelProcessing(
+        rawBitmap: Bitmap,
+        barcodeHint: String? = detectedBarcode,
+        existingAnalysisId: Long? = null
+    ) {
+        if (rawBitmap.isRecycled) {
+            if (existingAnalysisId == null || existingAnalysisId == currentAnalysisId) {
+                isAnalyzing = false
+                errorMessage = "Bilden kunde inte läsas från minnet. Försök igen."
+            }
+            return
+        }
         val bitmap = safelyDownsampleBitmap(rawBitmap, 1024)
-        selectedBitmap = bitmap
-        isAnalyzing = true
-        errorMessage = null
-        statusMessage = "Läser av näringstabell per 100 g med Gemini Vision..."
+        if (bitmap !== rawBitmap && rawBitmap !== selectedBitmap && rawBitmap !== AiNutritionService.lastBitmap && !rawBitmap.isRecycled) {
+            rawBitmap.recycle()
+        }
 
-        analysisJob?.cancel()
+        val generationId = if (existingAnalysisId != null) {
+            if (existingAnalysisId != currentAnalysisId) return
+            updateSelectedPreviewBitmap(bitmap)
+            errorMessage = null
+            statusMessage = "Läser av näringstabell per 100 g med Gemini Vision..."
+            isAnalyzing = true
+            existingAnalysisId
+        } else {
+            beginAnalysisGeneration(
+                initialStatus = "Läser av näringstabell per 100 g med Gemini Vision...",
+                previewBitmap = bitmap
+            )
+        }
+
         analysisJob = coroutineScope.launch {
             try {
                 val res = aiNutritionService.analyzeNutritionLabelImage(bitmap, barcodeHint = barcodeHint)
+                if (generationId != currentAnalysisId) return@launch
                 isAnalyzing = false
                 res.onSuccess { entry ->
                     FavoritesManager.saveScannedProduct(context, entry)
@@ -285,41 +383,71 @@ fun FoodScannerScreen(
                     errorMessage = err.localizedMessage ?: "Kunde inte läsa av näringsdeklarationen. Prova med bättre ljus och skärpa."
                 }
             } catch (e: CancellationException) {
-                isAnalyzing = false
+                if (generationId == currentAnalysisId) {
+                    isAnalyzing = false
+                }
                 throw e
             } catch (t: Throwable) {
+                if (generationId != currentAnalysisId) return@launch
                 isAnalyzing = false
                 errorMessage = "Fel vid skanning av näringstabell: ${t.localizedMessage ?: t.message}"
             }
         }
     }
 
-    // Process image function: calls Gemini AI and optionally uploads in background
-    fun startImageProcessing(rawBitmap: Bitmap, sampleMealHint: String? = null) {
+    // Process image function: calls Gemini AI and saves local meal photo atomically
+    fun startImageProcessing(
+        rawBitmap: Bitmap,
+        sampleMealHint: String? = null,
+        existingAnalysisId: Long? = null
+    ) {
+        if (rawBitmap.isRecycled) {
+            if (existingAnalysisId == null || existingAnalysisId == currentAnalysisId) {
+                isAnalyzing = false
+                errorMessage = "Bilden kunde inte läsas från minnet. Försök igen."
+            }
+            return
+        }
         val bitmap = safelyDownsampleBitmap(rawBitmap, 800)
-        selectedBitmap = bitmap
-        AiNutritionService.lastBitmap = bitmap
-        isAnalyzing = true
-        errorMessage = null
-        statusMessage = "Förbereder bild och startar AI-analys..."
+        if (bitmap !== rawBitmap && rawBitmap !== selectedBitmap && rawBitmap !== AiNutritionService.lastBitmap && !rawBitmap.isRecycled) {
+            rawBitmap.recycle()
+        }
 
-        analysisJob?.cancel()
+        val generationId = if (existingAnalysisId != null) {
+            if (existingAnalysisId != currentAnalysisId) return
+            updateSelectedPreviewBitmap(bitmap)
+            errorMessage = null
+            statusMessage = "Förbereder bild och startar AI-analys..."
+            isAnalyzing = true
+            existingAnalysisId
+        } else {
+            beginAnalysisGeneration(
+                initialStatus = "Förbereder bild och startar AI-analys...",
+                previewBitmap = bitmap
+            )
+        }
+
+        AiNutritionService.lastBitmap = bitmap
+
         analysisJob = coroutineScope.launch {
             val progressJob = launch {
                 delay(1500L)
-                statusMessage = "Identifierar livsmedel på tallriken..."
+                if (generationId == currentAnalysisId) statusMessage = "Identifierar livsmedel på tallriken..."
                 delay(2500L)
-                statusMessage = "Uppskattar portionsstorlekar..."
+                if (generationId == currentAnalysisId) statusMessage = "Uppskattar portionsstorlekar..."
                 delay(3000L)
-                statusMessage = "Hämtar näringsvärden från svensk databas..."
+                if (generationId == currentAnalysisId) statusMessage = "Hämtar näringsvärden från svensk databas..."
             }
+            var savedLocalUrl = ""
             try {
                 val mealId = "meal_${UUID.randomUUID()}"
 
-                // Kick off background storage upload without blocking AI analysis
+                // Kick off background storage save without blocking AI analysis
                 val storageDeferred = async(Dispatchers.IO) {
                     try {
                         effectiveStorageRepository.uploadMealImage(bitmap, mealId = mealId).getOrDefault("")
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
                         ""
                     }
@@ -329,26 +457,35 @@ fun FoodScannerScreen(
                 val analysisResult = aiNutritionService.analyzeFoodImage(bitmap, mealHint = sampleMealHint)
                 progressJob.cancel()
 
-                // Optional download URL if storage already finished
-                val downloadUrl = try {
+                // Optional local image URI if storage already finished
+                savedLocalUrl = try {
                     withTimeoutOrNull(1000L) { storageDeferred.await() } ?: ""
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (t: Throwable) {
                     ""
                 }
 
+                if (generationId != currentAnalysisId) {
+                    if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
+                    return@launch
+                }
+
                 if (analysisResult.isSuccess) {
                     val analysis = analysisResult.getOrThrow()
-                    AiNutritionService.lastAnalysisResult = analysis
-                    AiNutritionService.lastImageUrl = downloadUrl
-
                     if (analysis.items.isEmpty()) {
+                        if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
                         isAnalyzing = false
                         errorMessage = "Ingen mat identifierades: ${analysis.reasoning}"
                     } else {
+                        AiNutritionService.lastAnalysisResult = analysis
+                        AiNutritionService.lastImageUrl = savedLocalUrl
+                        activeTempImageUrl = ""
                         isAnalyzing = false
-                        onAnalysisCompleted(analysis, downloadUrl)
+                        onAnalysisCompleted(analysis, savedLocalUrl)
                     }
                 } else {
+                    if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
                     val error = analysisResult.exceptionOrNull()
                     Log.e(TAG, "Gemini AI-analys misslyckades", error)
                     isAnalyzing = false
@@ -356,15 +493,23 @@ fun FoodScannerScreen(
                 }
             } catch (e: TimeoutCancellationException) {
                 progressJob.cancel()
-                isAnalyzing = false
-                Log.e(TAG, "Bildanalys timeout i FoodScannerScreen", e)
-                errorMessage = "AI-analysen tog för lång tid (timeout). Kontrollera internetanslutningen och försök igen."
+                if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
+                if (generationId == currentAnalysisId) {
+                    isAnalyzing = false
+                    Log.e(TAG, "Bildanalys timeout i FoodScannerScreen", e)
+                    errorMessage = "AI-analysen tog för lång tid (timeout). Kontrollera internetanslutningen och försök igen."
+                }
             } catch (e: CancellationException) {
                 progressJob.cancel()
-                isAnalyzing = false
+                if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
+                if (generationId == currentAnalysisId) {
+                    isAnalyzing = false
+                }
                 throw e
             } catch (t: Throwable) {
                 progressJob.cancel()
+                if (savedLocalUrl.isNotBlank()) deleteTempImageAsync(savedLocalUrl)
+                if (generationId != currentAnalysisId) return@launch
                 Log.e(TAG, "Image processing exception", t)
                 isAnalyzing = false
                 errorMessage = "Ett fel uppstod vid bildanalysen: ${t.localizedMessage ?: t.message}"
@@ -376,23 +521,35 @@ fun FoodScannerScreen(
     val systemCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
-        if (bitmap != null) {
+        if (bitmap != null && !bitmap.isRecycled) {
             if (scanMode == 2) {
-                startNutritionLabelProcessing(safelyDownsampleBitmap(bitmap, 1024))
+                startNutritionLabelProcessing(bitmap)
             } else {
-                startImageProcessing(safelyDownsampleBitmap(bitmap, 800))
+                startImageProcessing(bitmap)
             }
         }
     }
 
-    // Gallery Picker Launcher
+    // Gallery Picker Launcher with EXIF rotation support and generation safety
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             val isLabelMode = scanMode == 2
-            coroutineScope.launch(Dispatchers.IO) {
+            val generationId = beginAnalysisGeneration("Läser in bild från galleriet...")
+            analysisJob = coroutineScope.launch(Dispatchers.IO) {
                 try {
+                    val exifOrientation = try {
+                        context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                            ExifInterface(exifStream).getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL
+                            )
+                        } ?: ExifInterface.ORIENTATION_NORMAL
+                    } catch (_: Throwable) {
+                        ExifInterface.ORIENTATION_NORMAL
+                    }
+
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     val boundsStream = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Kunde inte öppna vald bild.")
@@ -414,23 +571,41 @@ fun FoodScannerScreen(
                     }
                     val imageStream = context.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("Kunde inte öppna vald bild.")
-                    val bitmap = imageStream.use {
+                    val decodedBitmap = imageStream.use {
                         BitmapFactory.decodeStream(it, null, options)
                     } ?: throw IllegalStateException("Kunde inte avkoda vald bild.")
-                    val safeBmp = safelyDownsampleBitmap(bitmap, maxDimension)
+
+                    val orientedBitmap = applyExifOrientation(decodedBitmap, exifOrientation)
+                    val safeBmp = safelyDownsampleBitmap(orientedBitmap, maxDimension)
+                    if (safeBmp !== orientedBitmap && !orientedBitmap.isRecycled) {
+                        orientedBitmap.recycle()
+                    }
+
                     withContext(Dispatchers.Main) {
+                        if (generationId != currentAnalysisId) {
+                            if (!safeBmp.isRecycled) safeBmp.recycle()
+                            return@withContext
+                        }
                         if (isLabelMode) {
-                            startNutritionLabelProcessing(safeBmp)
+                            startNutritionLabelProcessing(safeBmp, existingAnalysisId = generationId)
                         } else {
-                            startImageProcessing(safeBmp)
+                            startImageProcessing(safeBmp, existingAnalysisId = generationId)
                         }
                     }
                 } catch (e: CancellationException) {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        if (generationId == currentAnalysisId) {
+                            isAnalyzing = false
+                        }
+                    }
                     throw e
                 } catch (t: Throwable) {
                     Log.e(TAG, "Failed to load image from gallery", t)
                     withContext(Dispatchers.Main) {
-                        errorMessage = "Fel vid läsning av bild: ${t.localizedMessage}"
+                        if (generationId == currentAnalysisId) {
+                            isAnalyzing = false
+                            errorMessage = "Fel vid läsning av bild: ${t.localizedMessage}"
+                        }
                     }
                 }
             }
@@ -511,23 +686,33 @@ fun FoodScannerScreen(
                         .build()
 
                     imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                        val mediaImage = imageProxy.image
-                        if (mediaImage != null && scanMode == 1 && !isAnalyzing && scannedFoodEntry == null) {
-                            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                            barcodeScanner.process(inputImage)
-                                .addOnSuccessListener { barcodes ->
-                                    val first = barcodes.firstOrNull()?.rawValue
-                                    if (!first.isNullOrBlank()) {
-                                        mainExecutor.execute {
-                                            processScannedBarcode(first)
+                        var delegatedClose = false
+                        try {
+                            val mediaImage = imageProxy.image
+                            if (mediaImage != null && scanMode == 1 && !isAnalyzing && scannedFoodEntry == null) {
+                                val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                                delegatedClose = true
+                                barcodeScanner.process(inputImage)
+                                    .addOnSuccessListener { barcodes ->
+                                        val first = barcodes.firstOrNull()?.rawValue
+                                        if (!first.isNullOrBlank()) {
+                                            mainExecutor.execute {
+                                                if (scanMode == 1 && !isAnalyzing && scannedFoodEntry == null) {
+                                                    processScannedBarcode(first)
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                                .addOnCompleteListener {
-                                    imageProxy.close()
-                                }
-                        } else {
-                            imageProxy.close()
+                                    .addOnCompleteListener {
+                                        imageProxy.close()
+                                    }
+                            }
+                        } catch (t: Throwable) {
+                            Log.e(TAG, "Barcode analyzer frame failed", t)
+                        } finally {
+                            if (!delegatedClose) {
+                                imageProxy.close()
+                            }
                         }
                     }
 
@@ -555,9 +740,10 @@ fun FoodScannerScreen(
         }, mainExecutor)
     }
 
-    // Unbind camera and shut down background executor on dispose
+    // Cancel pending jobs, unbind camera, and shut down background executor on dispose
     DisposableEffect(Unit) {
         onDispose {
+            cancelActiveAnalysis()
             try {
                 cameraProvider?.unbindAll()
             } catch (e: Exception) {
@@ -589,28 +775,39 @@ fun FoodScannerScreen(
 
     // Capture photo from CameraX
     fun takePhoto() {
+        if (isAnalyzing) return
         val capture = imageCapture
         if (capture == null) {
             val previewBmp = previewView.bitmap
-            if (previewBmp != null) {
+            if (previewBmp != null && !previewBmp.isRecycled) {
                 val targetMax = if (scanMode == 2) 1024 else 800
                 val finalBitmap = safelyDownsampleBitmap(previewBmp, targetMax)
+                if (finalBitmap !== previewBmp && !previewBmp.isRecycled) {
+                    previewBmp.recycle()
+                }
                 when (scanMode) {
                     1 -> {
-                        isAnalyzing = true
-                        statusMessage = "Läser av streckkod..."
+                        val generationId = beginAnalysisGeneration("Läser av streckkod...", previewBitmap = finalBitmap)
                         val inputImage = InputImage.fromBitmap(finalBitmap, 0)
                         BarcodeScanning.getClient().process(inputImage)
                             .addOnSuccessListener { barcodes ->
+                                if (generationId != currentAnalysisId) {
+                                    if (finalBitmap !== selectedBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                    return@addOnSuccessListener
+                                }
                                 val first = barcodes.firstOrNull()?.rawValue
                                 if (!first.isNullOrBlank()) {
-                                    processScannedBarcode(first)
+                                    processScannedBarcode(first, existingAnalysisId = generationId)
                                 } else {
-                                    startImageProcessing(finalBitmap)
+                                    startImageProcessing(finalBitmap, existingAnalysisId = generationId)
                                 }
                             }
                             .addOnFailureListener {
-                                startImageProcessing(finalBitmap)
+                                if (generationId != currentAnalysisId) {
+                                    if (finalBitmap !== selectedBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                    return@addOnFailureListener
+                                }
+                                startImageProcessing(finalBitmap, existingAnalysisId = generationId)
                             }
                     }
                     2 -> startNutritionLabelProcessing(finalBitmap)
@@ -630,52 +827,77 @@ fun FoodScannerScreen(
             flashAlpha.animateTo(0f, tween(250))
         }
 
-        isAnalyzing = true
-        statusMessage = "Tar bild..."
-        errorMessage = null
+        val captureAnalysisId = beginAnalysisGeneration("Tar bild...")
+        val capturedScanMode = scanMode
 
         capture.takePicture(
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(imageProxy: ImageProxy) {
-                    coroutineScope.launch(Dispatchers.Default) {
+                    analysisJob = coroutineScope.launch(Dispatchers.Default) {
+                        var rawBitmap: Bitmap? = null
+                        var rotatedBitmap: Bitmap? = null
                         try {
-                            val rawBitmap = imageProxyToBitmap(imageProxy)
+                            if (captureAnalysisId != currentAnalysisId) return@launch
+                            rawBitmap = imageProxyToBitmap(imageProxy)
                             val rotation = imageProxy.imageInfo.rotationDegrees
-                            val rotatedBitmap = if (rawBitmap != null && rotation != 0) {
+                            rotatedBitmap = if (rawBitmap != null && rotation != 0) {
                                 val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
                                 Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
                             } else {
                                 rawBitmap
                             }
+                            if (rawBitmap != null && rotatedBitmap !== rawBitmap && !rawBitmap.isRecycled) {
+                                rawBitmap.recycle()
+                                rawBitmap = null
+                            }
 
-                            val maxDim = if (scanMode == 2) 1024 else 800
+                            val maxDim = if (capturedScanMode == 2) 1024 else 800
                             val finalBitmap = rotatedBitmap?.let { safelyDownsampleBitmap(it, maxDim) }
+                            if (rotatedBitmap != null && finalBitmap !== rotatedBitmap && !rotatedBitmap.isRecycled) {
+                                rotatedBitmap.recycle()
+                                rotatedBitmap = null
+                            }
 
-                            if (scanMode == 1 && finalBitmap != null) {
-                                // Try barcode scan on captured high-res frame
+                            if (captureAnalysisId != currentAnalysisId) {
+                                if (finalBitmap != null && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                return@launch
+                            }
+
+                            if (capturedScanMode == 1 && finalBitmap != null) {
                                 val inputImage = InputImage.fromBitmap(finalBitmap, 0)
                                 val scanner = BarcodeScanning.getClient()
                                 scanner.process(inputImage)
                                     .addOnSuccessListener { barcodes ->
+                                        if (captureAnalysisId != currentAnalysisId) {
+                                            if (finalBitmap !== selectedBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                            return@addOnSuccessListener
+                                        }
                                         val first = barcodes.firstOrNull()?.rawValue
                                         if (!first.isNullOrBlank()) {
-                                            processScannedBarcode(first)
+                                            processScannedBarcode(first, existingAnalysisId = captureAnalysisId)
                                         } else {
-                                            // Fallback to nutrition label OCR or food vision if no barcode detected
-                                            startImageProcessing(finalBitmap)
+                                            startImageProcessing(finalBitmap, existingAnalysisId = captureAnalysisId)
                                         }
                                     }
                                     .addOnFailureListener {
-                                        startImageProcessing(finalBitmap)
+                                        if (captureAnalysisId != currentAnalysisId) {
+                                            if (finalBitmap !== selectedBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                            return@addOnFailureListener
+                                        }
+                                        startImageProcessing(finalBitmap, existingAnalysisId = captureAnalysisId)
                                     }
                             } else {
                                 withContext(Dispatchers.Main) {
+                                    if (captureAnalysisId != currentAnalysisId) {
+                                        if (finalBitmap != null && !finalBitmap.isRecycled) finalBitmap.recycle()
+                                        return@withContext
+                                    }
                                     if (finalBitmap != null) {
-                                        if (scanMode == 2) {
-                                            startNutritionLabelProcessing(finalBitmap)
+                                        if (capturedScanMode == 2) {
+                                            startNutritionLabelProcessing(finalBitmap, existingAnalysisId = captureAnalysisId)
                                         } else {
-                                            startImageProcessing(finalBitmap)
+                                            startImageProcessing(finalBitmap, existingAnalysisId = captureAnalysisId)
                                         }
                                     } else {
                                         isAnalyzing = false
@@ -683,11 +905,20 @@ fun FoodScannerScreen(
                                     }
                                 }
                             }
+                        } catch (e: CancellationException) {
+                            withContext(NonCancellable + Dispatchers.Main) {
+                                if (captureAnalysisId == currentAnalysisId) {
+                                    isAnalyzing = false
+                                }
+                            }
+                            throw e
                         } catch (t: Throwable) {
                             Log.e(TAG, "Error handling captured image", t)
                             withContext(Dispatchers.Main) {
-                                isAnalyzing = false
-                                errorMessage = "Fel vid bildbehandling: ${t.localizedMessage}"
+                                if (captureAnalysisId == currentAnalysisId) {
+                                    isAnalyzing = false
+                                    errorMessage = "Fel vid bildbehandling: ${t.localizedMessage}"
+                                }
                             }
                         } finally {
                             imageProxy.close()
@@ -697,8 +928,10 @@ fun FoodScannerScreen(
 
                 override fun onError(exception: ImageCaptureException) {
                     Log.e(TAG, "Photo capture failed", exception)
-                    isAnalyzing = false
-                    errorMessage = "Kunde inte ta bilden (${exception.localizedMessage}). Tryck nedan för att använda systemkameran."
+                    if (captureAnalysisId == currentAnalysisId) {
+                        isAnalyzing = false
+                        errorMessage = "Kunde inte ta bilden (${exception.localizedMessage}). Tryck nedan för att använda systemkameran."
+                    }
                 }
             }
         )
@@ -1132,10 +1365,9 @@ fun FoodScannerScreen(
             ) {
                 AnalysisOverlay(
                     statusMessage = statusMessage,
-                    previewBitmap = selectedBitmap,
+                    previewBitmap = selectedBitmap?.takeUnless { it.isRecycled },
                     onCancel = {
-                        analysisJob?.cancel()
-                        isAnalyzing = false
+                        cancelActiveAnalysis()
                     }
                 )
             }
@@ -1629,9 +1861,42 @@ private fun CameraActionButton(
 }
 
 /**
+ * Applies EXIF orientation transform for gallery images and recycles superseded source bitmap.
+ */
+private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.postRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.postRotate(270f)
+            matrix.postScale(-1f, 1f)
+        }
+        else -> return bitmap
+    }
+    return try {
+        val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (transformed !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        transformed
+    } catch (_: Throwable) {
+        bitmap
+    }
+}
+
+/**
  * Safely downsamples any Bitmap to max dimension to prevent OutOfMemoryError.
  */
 private fun safelyDownsampleBitmap(bitmap: Bitmap, maxDim: Int = 1024): Bitmap {
+    if (bitmap.isRecycled) return bitmap
     val w = bitmap.width
     val h = bitmap.height
     if (w <= maxDim && h <= maxDim) return bitmap

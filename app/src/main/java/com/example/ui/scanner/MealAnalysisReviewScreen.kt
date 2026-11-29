@@ -37,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -56,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,7 @@ import com.example.data.model.MealItem
 import com.example.data.model.SwedishFoodDatabase
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
+import com.example.data.repository.StorageRepository
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
@@ -81,6 +84,7 @@ import com.example.ui.theme.MacroProtein
 
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,13 +93,14 @@ fun MealAnalysisReviewScreen(
     defaultMealType: String = "lunch",
     currentDate: String,
     imageUrl: String = "",
-    onSaveMeal: (MealItem) -> Unit,
+    onSaveMeal: suspend (MealItem) -> Result<String>,
     onCancel: () -> Unit,
     aiNutritionService: AiNutritionService? = null,
     learnedCorrections: List<AiFoodCorrection> = emptyList(),
     onCorrectionLearned: (AiFoodCorrection) -> Unit = {},
     onDeleteLearnedRule: (String) -> Unit = {}
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var mealName by remember { mutableStateOf(initialAnalysis.mealName) }
     var selectedMealType by remember { mutableStateOf(defaultMealType) }
     val ingredients = remember { mutableStateListOf<FoodIngredient>().apply { addAll(initialAnalysis.items) } }
@@ -106,6 +111,9 @@ fun MealAnalysisReviewScreen(
     var latestAiReply by remember { mutableStateOf<String?>(null) }
     var latestLearnedRule by remember { mutableStateOf<String?>(null) }
     val displayBitmap = remember { AiNutritionService.lastBitmap }
+    val hasValidImageFile = remember(imageUrl) { StorageRepository.isImageAvailable(imageUrl) }
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
 
     // Dynamic totals recalculated from the current ingredients
     val totalCalories = ingredients.sumOf { it.calories }
@@ -121,7 +129,7 @@ fun MealAnalysisReviewScreen(
             TopAppBar(
                 title = { Text("Granska AI-analys", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    IconButton(onClick = onCancel, enabled = !isSaving) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Tillbaka")
                     }
                 },
@@ -138,9 +146,33 @@ fun MealAnalysisReviewScreen(
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp
             ) {
-                Box(modifier = Modifier.padding(16.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (!saveError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("review_save_error_banner")
+                        ) {
+                            Text(
+                                text = saveError!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = {
+                            if (isSaving) return@Button
+                            isSaving = true
+                            saveError = null
                             val meal = MealItem(
                                 mealId = "",
                                 userId = "",
@@ -156,10 +188,21 @@ fun MealAnalysisReviewScreen(
                                 salt = Math.round(totalSalt * 100.0) / 100.0,
                                 itemsJson = FoodIngredient.serializeList(ingredients),
                                 aiAnalyzed = true,
-                                imageUrl = imageUrl
+                                imageUrl = if (hasValidImageFile) imageUrl else ""
                             )
-                            onSaveMeal(meal)
+                            coroutineScope.launch {
+                                try {
+                                    val res = onSaveMeal(meal)
+                                    if (res.isFailure) {
+                                        saveError = res.exceptionOrNull()?.localizedMessage
+                                            ?: "Kunde inte spara måltiden i molnet. Kontrollera nätverket och försök igen."
+                                    }
+                                } finally {
+                                    isSaving = false
+                                }
+                            }
                         },
+                        enabled = !isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
@@ -170,13 +213,27 @@ fun MealAnalysisReviewScreen(
                             contentColor = Color.Black
                         )
                     ) {
-                        Icon(imageVector = Icons.Default.Check, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Spara i matdagboken ($totalCalories kcal)",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.5.dp,
+                                color = Color.Black
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Sparar i matdagboken...",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Icon(imageVector = Icons.Default.Check, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Spara i matdagboken ($totalCalories kcal)",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -189,8 +246,8 @@ fun MealAnalysisReviewScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Food Photo Banner (from URL or local bitmap)
-            if (imageUrl.isNotBlank() || displayBitmap != null) {
+            // Food Photo Banner (from local file or in-memory bitmap)
+            if (hasValidImageFile || (displayBitmap != null && !displayBitmap.isRecycled)) {
                 item {
                     Card(
                         modifier = Modifier
@@ -199,7 +256,7 @@ fun MealAnalysisReviewScreen(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
-                        if (imageUrl.isNotBlank()) {
+                        if (hasValidImageFile) {
                             AsyncImage(
                                 model = imageUrl,
                                 contentDescription = "Fotograferad måltid",
@@ -208,7 +265,7 @@ fun MealAnalysisReviewScreen(
                                     .clip(RoundedCornerShape(20.dp)),
                                 contentScale = ContentScale.Crop
                             )
-                        } else if (displayBitmap != null) {
+                        } else if (displayBitmap != null && !displayBitmap.isRecycled) {
                             Image(
                                 bitmap = displayBitmap.asImageBitmap(),
                                 contentDescription = "Fotograferad måltid",
@@ -726,6 +783,7 @@ fun MealAnalysisReviewScreen(
                     onCorrectionLearned(learnedCorrection)
                 }
                 showAiCorrectionSheet = false
+                Result.success(Unit)
             },
             onDeleteLearnedRule = onDeleteLearnedRule
         )

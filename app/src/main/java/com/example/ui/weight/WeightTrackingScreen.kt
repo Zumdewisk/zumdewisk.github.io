@@ -59,7 +59,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,12 +99,13 @@ import kotlin.math.roundToInt
 fun WeightTrackingScreen(
     userProfile: UserProfile?,
     weightLogs: List<WeightLog>,
-    onLogWeight: (weightKg: Double, date: String, note: String) -> Unit,
-    onDeleteLog: (logId: String) -> Unit,
+    onLogWeight: suspend (weightKg: Double, date: String, note: String) -> Result<String>,
+    onDeleteLog: suspend (logId: String) -> Result<Unit>,
     onBack: () -> Unit = {},
     showTopBar: Boolean = true,
-    onSaveTargetWeight: (Double?) -> Unit = {}
+    onSaveTargetWeight: suspend (Double?) -> Result<Unit> = { Result.success(Unit) }
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedTimeframeIndex by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar, 2 = 90 dagar, 3 = Alla
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
@@ -110,6 +114,7 @@ fun WeightTrackingScreen(
     val today = remember { LocalDate.now() }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
     val todayStr = remember(today) { today.format(dateFormatter) }
+    val isMinor = (userProfile?.age ?: 28) < 18
     val savedTargetWeight = userProfile?.targetWeightKg
     var targetWeightInput by remember(savedTargetWeight) {
         mutableStateOf(
@@ -117,6 +122,8 @@ fun WeightTrackingScreen(
         )
     }
     var targetWeightError by remember { mutableStateOf<String?>(null) }
+    var isSavingTargetWeight by remember { mutableStateOf(false) }
+    var deletingLogId by remember { mutableStateOf<String?>(null) }
 
     // Filter logs according to selected timeframe
     val filteredLogs = remember(weightLogs, selectedTimeframeIndex) {
@@ -154,6 +161,7 @@ fun WeightTrackingScreen(
     } else 0.0
 
     val bmiCategory = when {
+        isMinor -> "Åldersanpassat (ej vuxenskala)"
         bmi < 18.5 -> "Undervikt"
         bmi < 25.0 -> "Normalvikt"
         bmi < 30.0 -> "Övervikt"
@@ -334,10 +342,11 @@ fun WeightTrackingScreen(
                                 } else {
                                     "Ej satt"
                                 },
-                                subtext = when (userProfile?.goalType) {
-                                    "lose_weight" -> "Gå ner"
-                                    "gain_weight" -> "Gå upp"
-                                    "build_muscle" -> "Muskler"
+                                subtext = when {
+                                    isMinor -> "Hälsa & tillväxt"
+                                    userProfile?.goalType == "lose_weight" -> "Gå ner"
+                                    userProfile?.goalType == "gain_weight" -> "Gå upp"
+                                    userProfile?.goalType == "build_muscle" -> "Muskler"
                                     else -> "Behålla"
                                 },
                                 valueColor = if (savedTargetWeight != null) MacroCarbs else MaterialTheme.colorScheme.onSurface,
@@ -400,16 +409,35 @@ fun WeightTrackingScreen(
                             if (savedTargetWeight != null) {
                                 TextButton(
                                     onClick = {
-                                        targetWeightInput = ""
+                                        if (isSavingTargetWeight) return@TextButton
+                                        isSavingTargetWeight = true
                                         targetWeightError = null
-                                        triggerConfirmationHaptic(view)
-                                        onSaveTargetWeight(null)
+                                        coroutineScope.launch {
+                                            val res = onSaveTargetWeight(null)
+                                            isSavingTargetWeight = false
+                                            if (res.isSuccess) {
+                                                targetWeightInput = ""
+                                                triggerConfirmationHaptic(view)
+                                            } else {
+                                                targetWeightError = res.exceptionOrNull()?.localizedMessage
+                                                    ?: "Kunde inte rensa målvikt. Försök igen."
+                                            }
+                                        }
                                     },
+                                    enabled = !isSavingTargetWeight,
                                     modifier = Modifier.testTag("clear_target_weight_button")
                                 ) {
                                     Text("Rensa", fontSize = 12.sp)
                                 }
                             }
+                        }
+
+                        if (isMinor) {
+                            Text(
+                                text = "För dig under 18 år rekommenderas fokus på sunda vanor och naturlig tillväxt snarare än viktminskning.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
 
                         Row(
@@ -427,6 +455,7 @@ fun WeightTrackingScreen(
                                 placeholder = { Text("T.ex. 70.0") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
+                                enabled = !isSavingTargetWeight,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -435,22 +464,32 @@ fun WeightTrackingScreen(
 
                             Button(
                                 onClick = {
+                                    if (isSavingTargetWeight) return@Button
                                     val trimmed = targetWeightInput.trim()
-                                    if (trimmed.isEmpty()) {
-                                        targetWeightError = null
-                                        triggerConfirmationHaptic(view)
-                                        onSaveTargetWeight(null)
-                                        return@Button
-                                    }
-                                    val parsed = trimmed.replace(',', '.').toDoubleOrNull()
-                                    if (parsed == null || parsed < 20.0 || parsed > 350.0) {
-                                        targetWeightError = "Ange en giltig målvikt mellan 20 och 350 kg."
+                                    val valueToSave: Double? = if (trimmed.isEmpty()) {
+                                        null
                                     } else {
-                                        targetWeightError = null
-                                        triggerConfirmationHaptic(view)
-                                        onSaveTargetWeight(parsed)
+                                        val parsed = trimmed.replace(',', '.').toDoubleOrNull()
+                                        if (parsed == null || parsed < 20.0 || parsed > 350.0) {
+                                            targetWeightError = "Ange en giltig målvikt mellan 20 och 350 kg."
+                                            return@Button
+                                        }
+                                        parsed
+                                    }
+                                    targetWeightError = null
+                                    isSavingTargetWeight = true
+                                    coroutineScope.launch {
+                                        val res = onSaveTargetWeight(valueToSave)
+                                        isSavingTargetWeight = false
+                                        if (res.isSuccess) {
+                                            triggerConfirmationHaptic(view)
+                                        } else {
+                                            targetWeightError = res.exceptionOrNull()?.localizedMessage
+                                                ?: "Kunde inte spara målvikt. Försök igen."
+                                        }
                                     }
                                 },
+                                enabled = !isSavingTargetWeight,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = EmeraldPrimary,
@@ -460,7 +499,15 @@ fun WeightTrackingScreen(
                                     .height(54.dp)
                                     .testTag("save_target_weight_button")
                             ) {
-                                Text("Spara", fontWeight = FontWeight.Bold)
+                                if (isSavingTargetWeight) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.Black
+                                    )
+                                } else {
+                                    Text("Spara", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
 
@@ -680,10 +727,20 @@ fun WeightTrackingScreen(
                     )
                 }
             } else {
-                items(weightLogs.sortedByDescending { it.date }) { log ->
+                items(weightLogs.sortedByDescending { it.date }, key = { it.logId.ifBlank { it.id } }) { log ->
+                    val logKey = log.logId.ifBlank { log.id }
                     WeightHistoryItem(
                         log = log,
-                        onDelete = { onDeleteLog(log.logId.ifBlank { log.id }) }
+                        isDeleting = deletingLogId == logKey,
+                        onDelete = {
+                            if (deletingLogId == null) {
+                                deletingLogId = logKey
+                                coroutineScope.launch {
+                                    onDeleteLog(logKey)
+                                    deletingLogId = null
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -701,8 +758,11 @@ fun WeightTrackingScreen(
             initialDate = todayStr,
             onDismiss = { showAddDialog = false },
             onConfirm = { weight, date, note ->
-                onLogWeight(weight, date, note)
-                showAddDialog = false
+                val res = onLogWeight(weight, date, note)
+                if (res.isSuccess) {
+                    showAddDialog = false
+                }
+                res
             }
         )
     }
@@ -933,6 +993,7 @@ private fun WeightStatPill(
 @Composable
 private fun WeightHistoryItem(
     log: WeightLog,
+    isDeleting: Boolean,
     onDelete: () -> Unit
 ) {
     Card(
@@ -985,13 +1046,17 @@ private fun WeightHistoryItem(
                     fontSize = 16.sp,
                     color = MaterialTheme.colorScheme.primary
                 )
-                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Radera logg",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onDelete, enabled = !isDeleting, modifier = Modifier.size(48.dp)) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Radera logg",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1004,16 +1069,18 @@ private fun AddWeightBottomSheet(
     initialWeight: Double,
     initialDate: String,
     onDismiss: () -> Unit,
-    onConfirm: (weight: Double, date: String, note: String) -> Unit
+    onConfirm: suspend (weight: Double, date: String, note: String) -> Result<String>
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val coroutineScope = rememberCoroutineScope()
     var weightInput by remember { mutableStateOf(String.format(Locale.US, "%.1f", initialWeight)) }
     var dateInput by remember { mutableStateOf(initialDate) }
     var noteInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
 
     com.example.ui.components.KeyboardAwareModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -1101,6 +1168,7 @@ private fun AddWeightBottomSheet(
 
             Button(
                 onClick = {
+                    if (isSaving) return@Button
                     val parsed = weightInput.trim().replace(',', '.').toDoubleOrNull()
                     if (parsed == null || parsed < 20.0 || parsed > 350.0) {
                         errorMessage = "Ange en giltig vikt mellan 20 och 350 kg."
@@ -1110,8 +1178,18 @@ private fun AddWeightBottomSheet(
                         errorMessage = "Ange datum i formatet YYYY-MM-DD."
                         return@Button
                     }
-                    onConfirm(parsed, dateInput.trim(), noteInput.trim())
+                    isSaving = true
+                    errorMessage = null
+                    coroutineScope.launch {
+                        val res = onConfirm(parsed, dateInput.trim(), noteInput.trim())
+                        isSaving = false
+                        if (res.isFailure) {
+                            errorMessage = res.exceptionOrNull()?.localizedMessage
+                                ?: "Kunde inte spara viktmätning. Försök igen."
+                        }
+                    }
                 },
+                enabled = !isSaving,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black),
                 modifier = Modifier
@@ -1119,9 +1197,19 @@ private fun AddWeightBottomSheet(
                     .height(50.dp)
                     .testTag("save_weight_button")
             ) {
-                Icon(imageVector = Icons.Default.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Spara viktmätning", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.Black
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sparar vikt...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                } else {
+                    Icon(imageVector = Icons.Default.Check, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Spara viktmätning", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
             }
         }
     }

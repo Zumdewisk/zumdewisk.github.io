@@ -16,6 +16,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 
 private const val TAG = "NutritionRepository"
 
@@ -53,6 +55,37 @@ class NutritionRepository(private val db: FirebaseFirestore) {
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("Användaren måste vara inloggad.")
+    }
+
+    private fun toFriendlyFirestoreException(e: Exception, actionDescription: String): Exception {
+        if (e is IllegalArgumentException || e is IllegalStateException) {
+            return e
+        }
+        val firestoreEx = e as? FirebaseFirestoreException
+            ?: (e.cause as? FirebaseFirestoreException)
+        if (firestoreEx != null) {
+            return when (firestoreEx.code) {
+                FirebaseFirestoreException.Code.UNAVAILABLE,
+                FirebaseFirestoreException.Code.ABORTED ->
+                    IllegalStateException("Nätverksfel vid $actionDescription. Kontrollera internetanslutningen och försök igen.", e)
+                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                    IllegalStateException("Tidsgränsen överskreds vid $actionDescription. Försök igen om en stund.", e)
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    IllegalStateException("Behörighet nekades vid $actionDescription. Kontrollera uppgifterna och din inloggning.", e)
+                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                    IllegalStateException("Din inloggning har gått ut. Logga in igen innan du fortsätter.", e)
+                FirebaseFirestoreException.Code.INVALID_ARGUMENT ->
+                    IllegalArgumentException("Ogiltiga värden vid $actionDescription. Kontrollera fälten och försök igen.", e)
+                else ->
+                    IllegalStateException("Kunde inte slutföra $actionDescription (${firestoreEx.code.name}). Försök igen.", e)
+            }
+        }
+        return IllegalStateException(
+            e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?.let { "Kunde inte slutföra $actionDescription: $it" }
+                ?: "Ett oväntat fel uppstod vid $actionDescription.",
+            e
+        )
     }
 
     // --- User Profile ---
@@ -83,16 +116,30 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching user profile", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "hämtning av profil"))
         }
     }
 
     suspend fun saveUserProfile(profile: UserProfile): Result<Unit> {
         return try {
             val uid = requireUserId()
+            require(profile.age in 10..120) { "Ålder måste vara mellan 10 och 120 år." }
+            require(profile.heightCm in 50..260) { "Längd måste vara mellan 50 och 260 cm." }
+            require(profile.weightKg in 20.0..350.0) { "Vikt måste vara mellan 20 och 350 kg." }
+            require(profile.targetCalories in 500..10000) { "Kalorimål måste vara mellan 500 och 10 000 kcal." }
+            val safeSex = profile.sex.trim().lowercase().let {
+                if (it in setOf("male", "female", "unspecified")) it else "unspecified"
+            }
+            val safeGoalType = if (profile.age < 18 && profile.goalType == "lose_weight") {
+                "eat_healthier"
+            } else {
+                profile.goalType
+            }
+            val normalizedProfile = profile.copy(sex = safeSex, goalType = safeGoalType)
+
             val docRef = db.collection("users").document(uid)
             val snapshot = docRef.get().await()
-            val payload = profile.toMap().toMutableMap()
+            val payload = normalizedProfile.toMap().toMutableMap()
             payload["userId"] = uid
             if (!snapshot.exists()) {
                 payload["createdAt"] = FieldValue.serverTimestamp()
@@ -110,7 +157,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error saving user profile", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av profil"))
         }
     }
 
@@ -142,7 +189,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error updating target weight", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "uppdatering av målvikt"))
         }
     }
 
@@ -172,7 +219,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error updating addBurnedCaloriesToGoal", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "uppdatering av kalorijustering"))
         }
     }
 
@@ -210,9 +257,12 @@ class NutritionRepository(private val db: FirebaseFirestore) {
     suspend fun addMeal(meal: MealItem): Result<String> {
         return try {
             val uid = requireUserId()
+            val cleanName = meal.name.trim()
+            require(cleanName.isNotBlank()) { "Måltidens namn får inte vara tomt." }
+            require(meal.calories in 0..10000) { "Kalorier måste vara mellan 0 och 10 000 kcal." }
             val mealId = if (meal.mealId.isNotBlank()) meal.mealId else "meal_${UUID.randomUUID()}"
             val docRef = db.collection("users").document(uid).collection("meals").document(mealId)
-            val payload = meal.toMap().toMutableMap()
+            val payload = meal.copy(name = cleanName.take(200)).toMap().toMutableMap()
             payload["mealId"] = mealId
             payload["userId"] = uid
             payload["createdAt"] = FieldValue.serverTimestamp()
@@ -224,28 +274,30 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error adding meal", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av måltid"))
         }
     }
 
     suspend fun updateMeal(meal: MealItem): Result<Unit> {
         return try {
-            requireUserId()
+            val uid = requireUserId()
+            val cleanName = meal.name.trim()
+            require(cleanName.isNotBlank()) { "Måltidens namn får inte vara tomt." }
             val mealId = meal.id.ifBlank { meal.mealId }
             require(mealId.isNotBlank()) { "Måltids-ID saknas" }
-            val docRef = db.collection("users").document(requireUserId()).collection("meals").document(mealId)
+            val docRef = db.collection("users").document(uid).collection("meals").document(mealId)
             val updates = mapOf<String, Any?>(
                 "mealId" to mealId,
                 "date" to meal.date,
                 "mealType" to meal.mealType,
-                "name" to meal.name,
-                "calories" to meal.calories,
-                "protein" to meal.protein,
-                "carbs" to meal.carbs,
-                "fat" to meal.fat,
-                "fiber" to meal.fiber,
-                "sugar" to meal.sugar,
-                "salt" to meal.salt,
+                "name" to cleanName.take(200),
+                "calories" to meal.calories.coerceIn(0, 10000),
+                "protein" to meal.protein.coerceAtLeast(0.0),
+                "carbs" to meal.carbs.coerceAtLeast(0.0),
+                "fat" to meal.fat.coerceAtLeast(0.0),
+                "fiber" to meal.fiber.coerceAtLeast(0.0),
+                "sugar" to meal.sugar.coerceAtLeast(0.0),
+                "salt" to meal.salt.coerceAtLeast(0.0),
                 "itemsJson" to meal.itemsJson,
                 "aiAnalyzed" to meal.aiAnalyzed,
                 "imageUrl" to meal.imageUrl,
@@ -258,7 +310,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error updating meal", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "uppdatering av måltid"))
         }
     }
 
@@ -271,7 +323,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting meal $mealId", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "radering av måltid"))
         }
     }
 
@@ -294,6 +346,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
 
     suspend fun logWater(amountMl: Int, date: String): Result<Unit> {
         return try {
+            require(amountMl in 1..5000) { "Vattenmängd måste vara mellan 1 och 5000 ml." }
             val uid = requireUserId()
             val logId = "water_${UUID.randomUUID()}"
             val docRef = db.collection("users").document(uid).collection("water_logs").document(logId)
@@ -310,7 +363,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error logging water", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "registrering av vatten"))
         }
     }
 
@@ -323,7 +376,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting water log $logId", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "radering av vattenlogg"))
         }
     }
 
@@ -369,7 +422,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error reducing water", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "återkallning av vatten"))
         }
     }
 
@@ -391,6 +444,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
 
     suspend fun logWeight(weightKg: Double, date: String, note: String = ""): Result<String> {
         return try {
+            require(weightKg in 20.0..350.0) { "Vikten måste vara mellan 20 och 350 kg." }
             val uid = requireUserId()
             // Check if there is already a log for this date to update or insert
             val existing = db.collection("users").document(uid).collection("weight_logs")
@@ -410,7 +464,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
                 "userId" to uid,
                 "date" to date,
                 "weightKg" to weightKg,
-                "note" to note
+                "note" to note.take(200)
             )
             if (existing.isEmpty) {
                 payload["createdAt"] = FieldValue.serverTimestamp()
@@ -438,7 +492,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error logging weight", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av vikt"))
         }
     }
 
@@ -451,7 +505,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting weight log $logId", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "radering av viktlogg"))
         }
     }
 
@@ -489,6 +543,9 @@ class NutritionRepository(private val db: FirebaseFirestore) {
     suspend fun addWorkoutLog(workout: WorkoutLog): Result<String> {
         return try {
             val uid = requireUserId()
+            require(workout.title.isNotBlank()) { "Träningsnamn får inte vara tomt." }
+            require(workout.durationMinutes in 1..600) { "Varaktighet måste vara mellan 1 och 600 minuter." }
+            require(workout.caloriesBurned in 0..10000) { "Förbrukade kalorier måste vara mellan 0 och 10 000 kcal." }
             val logId = if (workout.logId.isNotBlank()) workout.logId else "workout_${UUID.randomUUID()}"
             val docRef = db.collection("users").document(uid).collection("workout_logs").document(logId)
             val payload = workout.toMap().toMutableMap()
@@ -502,7 +559,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error adding workout log", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av träningspass"))
         }
     }
 
@@ -515,7 +572,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting workout log $logId", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "radering av träningspass"))
         }
     }
 
@@ -538,6 +595,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
     suspend fun saveRecipe(recipe: Recipe): Result<String> {
         return try {
             val uid = requireUserId()
+            require(recipe.name.isNotBlank()) { "Receptets namn får inte vara tomt." }
             val recipeId = if (recipe.recipeId.isNotBlank()) recipe.recipeId else "recipe_${UUID.randomUUID()}"
             val docRef = db.collection("users").document(uid).collection("recipes").document(recipeId)
             val snapshot = docRef.get().await()
@@ -557,7 +615,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error saving recipe", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av recept"))
         }
     }
 
@@ -570,7 +628,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting recipe $recipeId", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "radering av recept"))
         }
     }
 
@@ -580,9 +638,11 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             if (meals.isEmpty()) return Result.success(0)
             val batch = db.batch()
             meals.forEach { meal ->
+                val cleanName = meal.name.trim()
+                require(cleanName.isNotBlank()) { "Alla måltider måste ha ett namn." }
                 val mealId = if (meal.mealId.isNotBlank()) meal.mealId else "meal_${UUID.randomUUID()}"
                 val docRef = db.collection("users").document(uid).collection("meals").document(mealId)
-                val payload = meal.toMap().toMutableMap()
+                val payload = meal.copy(name = cleanName.take(200)).toMap().toMutableMap()
                 payload["mealId"] = mealId
                 payload["userId"] = uid
                 payload["createdAt"] = FieldValue.serverTimestamp()
@@ -595,7 +655,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error adding batch meals", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av måltidsschema"))
         }
     }
 
@@ -730,7 +790,7 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error saving notification settings", e)
-            Result.failure(e)
+            Result.failure(toFriendlyFirestoreException(e, "sparning av aviseringsinställningar"))
         }
     }
 
@@ -771,15 +831,40 @@ class NutritionRepository(private val db: FirebaseFirestore) {
     // --- Calculation Helper ---
 
     companion object {
+        /**
+         * Beräknar uppskattade dagliga närings- och energimål med Mifflin-St Jeor som riktmärke.
+         *
+         * Antaganden och skyddsregler:
+         * - Kön: `"male"` använder +5, `"female"` använder -161, och `"unspecified"` (standard när kön
+         *   ej angetts) använder det könsneutrala medelvärdet -78 för att undvika systematisk bias.
+         * - Minderåriga (`age < 18`): Inget automatiskt kaloriunderskott (`lose_weight` mappas till
+         *   balanserat underhåll utan -500 kcal underskott) och miniminivå på 1400 kcal.
+         * - Makrokonsistens: Protein, fett och kolhydrater balanseras så att den beräknade energin
+         *   (`proteinG * 4 + carbsG * 4 + fatG * 9`) överensstämmer med `calories` inom avrundningsmarginal.
+         * - Obs: Beräkningen är en generell uppskattning och ersätter inte medicinsk rådgivning.
+         */
         fun calculateNutritionTargets(
             age: Int,
             heightCm: Int,
             weightKg: Double,
             activityLevel: String,
-            goalType: String
+            goalType: String,
+            sex: String = "unspecified"
         ): NutritionTargets {
-            // Mifflin-St Jeor formula (Standard baseline)
-            val bmr = (10 * weightKg) + (6.25 * heightCm) - (5 * age) + 5
+            val safeAge = age.coerceIn(10, 120)
+            val safeHeight = heightCm.coerceIn(50, 260)
+            val safeWeight = weightKg.coerceIn(20.0, 350.0)
+            val isMinor = safeAge < 18
+
+            val sexConstant = when (sex.trim().lowercase()) {
+                "male" -> 5.0
+                "female" -> -161.0
+                else -> -78.0 // Könsneutralt medelvärde mellan man (+5) och kvinna (-161)
+            }
+
+            // Mifflin-St Jeor BMR
+            val bmr = ((10.0 * safeWeight) + (6.25 * safeHeight) - (5.0 * safeAge) + sexConstant)
+                .coerceAtLeast(800.0)
 
             val activityMultiplier = when (activityLevel) {
                 "sedentary" -> 1.2
@@ -791,32 +876,49 @@ class NutritionRepository(private val db: FirebaseFirestore) {
             }
 
             var tdee = bmr * activityMultiplier
+            val effectiveGoal = if (isMinor && goalType == "lose_weight") "eat_healthier" else goalType
 
-            when (goalType) {
-                "lose_weight" -> tdee -= 500.0 // 500 kcal underskott
+            when (effectiveGoal) {
+                "lose_weight" -> tdee -= 500.0 // 500 kcal underskott (endast vuxna >= 18 år)
                 "gain_weight" -> tdee += 400.0 // 400 kcal överskott
                 "build_muscle" -> tdee += 250.0 // 250 kcal överskott
-                "eat_healthier" -> { /* maintain */ }
-                else -> { /* maintain */ }
+                else -> { /* maintain / eat_healthier */ }
             }
 
-            val calories = tdee.toInt().coerceIn(1200, 6000)
+            val minCalories = if (isMinor) 1400 else 1200
+            val calories = tdee.roundToInt().coerceIn(minCalories, 6000)
 
-            // Protein: 2.0g per kg for muscle/loss, 1.6g for maintain
-            val proteinG = when (goalType) {
-                "build_muscle", "lose_weight" -> (weightKg * 2.0).toInt()
-                else -> (weightKg * 1.6).toInt()
-            }.coerceIn(50, 350)
+            // Proteinriktmärke: 2.0 g/kg vid muskelbygge eller viktnedgång (vuxna), annars 1.6 g/kg
+            val proteinPerKg = when (effectiveGoal) {
+                "build_muscle", "lose_weight" -> 2.0
+                else -> 1.6
+            }
+            var proteinG = (safeWeight * proteinPerKg).roundToInt().coerceIn(45, 350)
+            var fatG = ((calories * 0.28) / 9.0).roundToInt().coerceIn(30, 200)
 
-            // Fat: ~28% of calories (9 kcal/g)
-            val fatG = ((calories * 0.28) / 9.0).toInt().coerceIn(30, 200)
+            // Säkerställ minst 50 g kolhydrater (200 kcal) när kaloribudgeten tillåter och anpassa
+            // protein/fett proportionerligt om viktbaserat protein annars överstiger kaloribudgeten.
+            val minCarbsG = 50
+            val nonCarbBudget = (calories - (minCarbsG * 4)).coerceAtLeast(calories / 2)
+            if ((proteinG * 4) + (fatG * 9) > nonCarbBudget) {
+                val minFatG = 25
+                val targetFat = ((nonCarbBudget * 0.30) / 9.0).roundToInt().coerceIn(minFatG, fatG)
+                fatG = targetFat.coerceAtMost(((nonCarbBudget - 160) / 9).coerceAtLeast(minFatG))
+                val maxProteinForBudget = ((nonCarbBudget - (fatG * 9)) / 4).coerceAtLeast(35)
+                val minProteinG = (safeWeight * 1.2).roundToInt().coerceIn(35, proteinG)
+                proteinG = maxProteinForBudget.coerceIn(minOf(minProteinG, maxProteinForBudget), proteinG)
+                if ((proteinG * 4) + (fatG * 9) > calories) {
+                    val scale = calories.toDouble() / ((proteinG * 4) + (fatG * 9)).toDouble()
+                    proteinG = (proteinG * scale * 0.90).roundToInt().coerceAtLeast(25)
+                    fatG = (((calories * 0.90) - (proteinG * 4)) / 9.0).roundToInt().coerceAtLeast(20)
+                }
+            }
 
-            // Carbs: remainder (4 kcal/g)
-            val carbCalories = calories - (proteinG * 4) - (fatG * 9)
-            val carbsG = (carbCalories / 4).coerceAtLeast(50)
+            val remainingCarbCalories = (calories - (proteinG * 4) - (fatG * 9)).coerceAtLeast(0)
+            val carbsG = (remainingCarbCalories / 4.0).roundToInt().coerceAtLeast(0)
 
-            // Water: ~35 ml per kg body weight
-            val waterMl = (weightKg * 35).toInt().coerceIn(1500, 4500)
+            // Vatten: ~35 ml per kg kroppsvikt
+            val waterMl = (safeWeight * 35.0).roundToInt().coerceIn(1500, 4500)
 
             return NutritionTargets(calories, proteinG, carbsG, fatG, waterMl)
         }

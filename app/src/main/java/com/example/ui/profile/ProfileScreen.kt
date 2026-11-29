@@ -72,11 +72,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,7 +108,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ProfileScreen(
     currentProfile: UserProfile?,
-    onSaveProfile: (UserProfile) -> Unit,
+    onSaveProfile: suspend (UserProfile) -> Result<Unit>,
     onSignOut: () -> Unit,
     aiNutritionService: AiNutritionService? = null,
     learnedCorrections: List<AiFoodCorrection> = emptyList(),
@@ -113,14 +116,15 @@ fun ProfileScreen(
     appUpdateManager: AppUpdateManager? = null,
     notificationSettings: NotificationSettings = NotificationSettings(),
     fcmToken: String = "",
-    onSaveNotificationSettings: (NotificationSettings) -> Unit = {},
+    onSaveNotificationSettings: suspend (NotificationSettings) -> Result<Unit> = { Result.success(Unit) },
     onSendTestMealReminder: () -> Unit = {},
     onSendTestWaterReminder: () -> Unit = {},
-    onToggleAddBurnedCalories: (Boolean) -> Unit = {}
+    onToggleAddBurnedCalories: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) }
 ) {
     val authUser = Firebase.auth.currentUser
     val context = LocalContext.current
     val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
     var showAiMemoryDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
 
@@ -141,38 +145,72 @@ fun ProfileScreen(
         pendingTestType = null
     }
 
-    var ageText by remember(currentProfile) { mutableStateOf((currentProfile?.age ?: 28).toString()) }
-    var heightText by remember(currentProfile) { mutableStateOf((currentProfile?.heightCm ?: 178).toString()) }
-    var weightText by remember(currentProfile) { mutableStateOf((currentProfile?.weightKg ?: 75.0).toString()) }
+    val profileKey = currentProfile?.userId ?: authUser?.uid ?: "default"
+    var hasUnsavedEdits by remember(profileKey) { mutableStateOf(false) }
 
-    var selectedActivity by remember(currentProfile) { mutableStateOf(currentProfile?.activityLevel ?: "moderate") }
-    var selectedGoal by remember(currentProfile) { mutableStateOf(currentProfile?.goalType ?: "maintain") }
-    var addBurnedCalories by remember(currentProfile) {
+    var ageText by remember(profileKey) { mutableStateOf((currentProfile?.age ?: 28).toString()) }
+    var heightText by remember(profileKey) { mutableStateOf((currentProfile?.heightCm ?: 178).toString()) }
+    var weightText by remember(profileKey) { mutableStateOf((currentProfile?.weightKg ?: 75.0).toString()) }
+    var selectedSex by remember(profileKey) {
+        mutableStateOf(
+            currentProfile?.sex?.takeIf { it in listOf("male", "female", "unspecified") } ?: "unspecified"
+        )
+    }
+
+    var selectedActivity by remember(profileKey) { mutableStateOf(currentProfile?.activityLevel ?: "moderate") }
+    var selectedGoal by remember(profileKey) { mutableStateOf(currentProfile?.goalType ?: "maintain") }
+    var addBurnedCalories by remember(profileKey) {
         mutableStateOf(currentProfile?.addBurnedCaloriesToGoal ?: true)
     }
 
-    var customMacrosEnabled by remember(currentProfile) {
+    var customMacrosEnabled by remember(profileKey) {
         mutableStateOf(currentProfile?.customMacrosEnabled ?: false)
     }
-    var customCaloriesText by remember(currentProfile) {
+    var customCaloriesText by remember(profileKey) {
         mutableStateOf((currentProfile?.targetCalories ?: 2200).toString())
     }
-    var customProteinText by remember(currentProfile) {
+    var customProteinText by remember(profileKey) {
         mutableStateOf((currentProfile?.targetProteinG ?: 140).toString())
     }
-    var customCarbsText by remember(currentProfile) {
+    var customCarbsText by remember(profileKey) {
         mutableStateOf((currentProfile?.targetCarbsG ?: 220).toString())
     }
-    var customFatText by remember(currentProfile) {
+    var customFatText by remember(profileKey) {
         mutableStateOf((currentProfile?.targetFatG ?: 70).toString())
     }
-    var customWaterText by remember(currentProfile) {
+    var customWaterText by remember(profileKey) {
         mutableStateOf((currentProfile?.targetWaterMl ?: 2500).toString())
     }
     var customMacroError by remember { mutableStateOf<String?>(null) }
 
     var isSaving by remember { mutableStateOf(false) }
-    var showSavedSnackbar by remember { mutableStateOf(false) }
+    var isTogglingBurned by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var showSavedConfirmation by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentProfile) {
+        if (currentProfile != null && !isSaving && !hasUnsavedEdits) {
+            ageText = currentProfile.age.toString()
+            heightText = currentProfile.heightCm.toString()
+            weightText = currentProfile.weightKg.toString()
+            selectedSex = currentProfile.sex.takeIf { it in listOf("male", "female", "unspecified") } ?: "unspecified"
+            selectedActivity = currentProfile.activityLevel
+            selectedGoal = currentProfile.goalType
+            addBurnedCalories = currentProfile.addBurnedCaloriesToGoal
+            customMacrosEnabled = currentProfile.customMacrosEnabled
+            customCaloriesText = currentProfile.targetCalories.toString()
+            customProteinText = currentProfile.targetProteinG.toString()
+            customCarbsText = currentProfile.targetCarbsG.toString()
+            customFatText = currentProfile.targetFatG.toString()
+            customWaterText = currentProfile.targetWaterMl.toString()
+        }
+    }
+
+    val sexOptions = listOf(
+        "unspecified" to "Ej angivet (könsneutralt)",
+        "male" to "Man",
+        "female" to "Kvinna"
+    )
 
     val activityOptions = listOf(
         "sedentary" to "Stillasittande (kontorsjobb, lite motion)",
@@ -182,7 +220,7 @@ fun ProfileScreen(
         "very_active" to "Extremt aktiv (atlet, tungt fysiskt arbete)"
     )
 
-    val goalOptions = listOf(
+    val allGoalOptions = listOf(
         "lose_weight" to "Viktminskning & fettförbränning",
         "maintain" to "Balanserad kost & behålla vikt",
         "build_muscle" to "Muskeltillväxt & styrka",
@@ -190,12 +228,23 @@ fun ProfileScreen(
         "eat_healthier" to "Förstå mina matvanor och må bra"
     )
 
+    val parsedAgeForUi = ageText.trim().toIntOrNull() ?: 28
+    val isMinor = parsedAgeForUi < 18
+    val goalOptions = remember(isMinor) {
+        if (isMinor) allGoalOptions.filter { it.first != "lose_weight" } else allGoalOptions
+    }
+    LaunchedEffect(isMinor) {
+        if (isMinor && selectedGoal == "lose_weight") {
+            selectedGoal = "eat_healthier"
+        }
+    }
+
     // Dynamically preview recalculated targets
-    val previewTargets = remember(ageText, heightText, weightText, selectedActivity, selectedGoal) {
+    val previewTargets = remember(ageText, heightText, weightText, selectedActivity, selectedGoal, selectedSex) {
         val age = ageText.trim().toIntOrNull() ?: 28
         val height = heightText.trim().toIntOrNull() ?: 178
         val weight = weightText.trim().replace(',', '.').toDoubleOrNull() ?: 75.0
-        NutritionRepository.calculateNutritionTargets(age, height, weight, selectedActivity, selectedGoal)
+        NutritionRepository.calculateNutritionTargets(age, height, weight, selectedActivity, selectedGoal, selectedSex)
     }
 
     Scaffold(
@@ -339,31 +388,105 @@ fun ProfileScreen(
                         ) {
                             OutlinedTextField(
                                 value = ageText,
-                                onValueChange = { ageText = it },
+                                onValueChange = {
+                                    ageText = it
+                                    hasUnsavedEdits = true
+                                    saveError = null
+                                    showSavedConfirmation = false
+                                },
                                 label = { Text("Ålder") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp),
-                                singleLine = true
+                                singleLine = true,
+                                enabled = !isSaving
                             )
                             OutlinedTextField(
                                 value = heightText,
-                                onValueChange = { heightText = it },
+                                onValueChange = {
+                                    heightText = it
+                                    hasUnsavedEdits = true
+                                    saveError = null
+                                    showSavedConfirmation = false
+                                },
                                 label = { Text("Längd (cm)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp),
-                                singleLine = true
+                                singleLine = true,
+                                enabled = !isSaving
                             )
                             OutlinedTextField(
                                 value = weightText,
-                                onValueChange = { weightText = it },
+                                onValueChange = {
+                                    weightText = it
+                                    hasUnsavedEdits = true
+                                    saveError = null
+                                    showSavedConfirmation = false
+                                },
                                 label = { Text("Vikt (kg)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp),
-                                singleLine = true
+                                singleLine = true,
+                                enabled = !isSaving
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        var sexExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(
+                            expanded = sexExpanded,
+                            onExpandedChange = { if (!isSaving) sexExpanded = !sexExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = sexOptions.find { it.first == selectedSex }?.second ?: sexOptions.first().second,
+                                onValueChange = {},
+                                readOnly = true,
+                                enabled = !isSaving,
+                                label = { Text("Beräkningsprofil (valfritt)") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sexExpanded) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                                    .testTag("profile_sex_dropdown"),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            ExposedDropdownMenu(
+                                expanded = sexExpanded,
+                                onDismissRequest = { sexExpanded = false }
+                            ) {
+                                sexOptions.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label, fontSize = 13.sp) },
+                                        onClick = {
+                                            selectedSex = key
+                                            hasUnsavedEdits = true
+                                            saveError = null
+                                            showSavedConfirmation = false
+                                            sexExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (isMinor) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = EmeraldPrimary.copy(alpha = 0.1f),
+                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "För användare under 18 år inaktiveras viktminskningsmål och kaloriunderskott. Zevra visar balanserade energimål för hälsosam tillväxt.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -391,12 +514,13 @@ fun ProfileScreen(
                         var activityExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(
                             expanded = activityExpanded,
-                            onExpandedChange = { activityExpanded = !activityExpanded }
+                            onExpandedChange = { if (!isSaving) activityExpanded = !activityExpanded }
                         ) {
                             OutlinedTextField(
                                 value = activityOptions.find { it.first == selectedActivity }?.second ?: "",
                                 onValueChange = {},
                                 readOnly = true,
+                                enabled = !isSaving,
                                 label = { Text("Aktivitetsnivå") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = activityExpanded) },
                                 modifier = Modifier
@@ -413,6 +537,9 @@ fun ProfileScreen(
                                         text = { Text(label, fontSize = 13.sp) },
                                         onClick = {
                                             selectedActivity = key
+                                            hasUnsavedEdits = true
+                                            saveError = null
+                                            showSavedConfirmation = false
                                             activityExpanded = false
                                         }
                                     )
@@ -424,12 +551,13 @@ fun ProfileScreen(
                         var goalExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(
                             expanded = goalExpanded,
-                            onExpandedChange = { goalExpanded = !goalExpanded }
+                            onExpandedChange = { if (!isSaving) goalExpanded = !goalExpanded }
                         ) {
                             OutlinedTextField(
                                 value = goalOptions.find { it.first == selectedGoal }?.second ?: "",
                                 onValueChange = {},
                                 readOnly = true,
+                                enabled = !isSaving,
                                 label = { Text("Personligt mål") },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = goalExpanded) },
                                 modifier = Modifier
@@ -446,6 +574,9 @@ fun ProfileScreen(
                                         text = { Text(label, fontSize = 13.sp) },
                                         onClick = {
                                             selectedGoal = key
+                                            hasUnsavedEdits = true
+                                            saveError = null
+                                            showSavedConfirmation = false
                                             goalExpanded = false
                                         }
                                     )
@@ -479,10 +610,24 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Switch(
                                 checked = addBurnedCalories,
+                                enabled = !isTogglingBurned && !isSaving,
                                 onCheckedChange = { enabled ->
+                                    if (isTogglingBurned) return@Switch
+                                    val previous = addBurnedCalories
                                     addBurnedCalories = enabled
-                                    triggerConfirmationHaptic(view)
-                                    onToggleAddBurnedCalories(enabled)
+                                    isTogglingBurned = true
+                                    saveError = null
+                                    coroutineScope.launch {
+                                        val res = onToggleAddBurnedCalories(enabled)
+                                        isTogglingBurned = false
+                                        if (res.isSuccess) {
+                                            triggerConfirmationHaptic(view)
+                                        } else {
+                                            addBurnedCalories = previous
+                                            saveError = res.exceptionOrNull()?.localizedMessage
+                                                ?: "Kunde inte uppdatera träningsinställningen."
+                                        }
+                                    }
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.Black,
@@ -558,6 +703,7 @@ fun ProfileScreen(
                             )
                             Switch(
                                 checked = customMacrosEnabled,
+                                enabled = !isSaving,
                                 onCheckedChange = { enabled ->
                                     if (enabled && !customMacrosEnabled && currentProfile?.customMacrosEnabled != true) {
                                         customCaloriesText = previewTargets.calories.toString()
@@ -567,7 +713,10 @@ fun ProfileScreen(
                                         customWaterText = previewTargets.waterMl.toString()
                                     }
                                     customMacrosEnabled = enabled
+                                    hasUnsavedEdits = true
                                     customMacroError = null
+                                    saveError = null
+                                    showSavedConfirmation = false
                                     triggerConfirmationHaptic(view)
                                 },
                                 colors = SwitchDefaults.colors(
@@ -597,8 +746,11 @@ fun ProfileScreen(
                                     value = customCaloriesText,
                                     onValueChange = {
                                         customCaloriesText = it.filter { ch -> ch.isDigit() }.take(5)
+                                        hasUnsavedEdits = true
                                         customMacroError = null
+                                        saveError = null
                                     },
+                                    enabled = !isSaving,
                                     label = { Text("Kalorier (kcal)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -611,8 +763,11 @@ fun ProfileScreen(
                                     value = customWaterText,
                                     onValueChange = {
                                         customWaterText = it.filter { ch -> ch.isDigit() }.take(5)
+                                        hasUnsavedEdits = true
                                         customMacroError = null
+                                        saveError = null
                                     },
+                                    enabled = !isSaving,
                                     label = { Text("Vatten (ml)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -631,8 +786,11 @@ fun ProfileScreen(
                                     value = customProteinText,
                                     onValueChange = {
                                         customProteinText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        hasUnsavedEdits = true
                                         customMacroError = null
+                                        saveError = null
                                     },
+                                    enabled = !isSaving,
                                     label = { Text("Protein (g)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -645,8 +803,11 @@ fun ProfileScreen(
                                     value = customCarbsText,
                                     onValueChange = {
                                         customCarbsText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        hasUnsavedEdits = true
                                         customMacroError = null
+                                        saveError = null
                                     },
+                                    enabled = !isSaving,
                                     label = { Text("Kolh. (g)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -659,8 +820,11 @@ fun ProfileScreen(
                                     value = customFatText,
                                     onValueChange = {
                                         customFatText = it.filter { ch -> ch.isDigit() }.take(4)
+                                        hasUnsavedEdits = true
                                         customMacroError = null
+                                        saveError = null
                                     },
+                                    enabled = !isSaving,
                                     label = { Text("Fett (g)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -693,23 +857,29 @@ fun ProfileScreen(
                                 FilterChip(
                                     selected = false,
                                     onClick = {
-                                        customCaloriesText = previewTargets.calories.toString()
-                                        customProteinText = previewTargets.proteinG.toString()
-                                        customCarbsText = previewTargets.carbsG.toString()
-                                        customFatText = previewTargets.fatG.toString()
-                                        customWaterText = previewTargets.waterMl.toString()
-                                        customMacroError = null
+                                        if (!isSaving) {
+                                            customCaloriesText = previewTargets.calories.toString()
+                                            customProteinText = previewTargets.proteinG.toString()
+                                            customCarbsText = previewTargets.carbsG.toString()
+                                            customFatText = previewTargets.fatG.toString()
+                                            customWaterText = previewTargets.waterMl.toString()
+                                            hasUnsavedEdits = true
+                                            customMacroError = null
+                                        }
                                     },
                                     label = { Text("Fyll från beräkning", fontSize = 11.sp) }
                                 )
                                 FilterChip(
                                     selected = false,
                                     onClick = {
-                                        if (macroKcal in 500..10000) {
-                                            customCaloriesText = macroKcal.toString()
-                                            customMacroError = null
-                                        } else {
-                                            customMacroError = "Summan av makron måste motsvara 500–10 000 kcal."
+                                        if (!isSaving) {
+                                            if (macroKcal in 500..10000) {
+                                                customCaloriesText = macroKcal.toString()
+                                                hasUnsavedEdits = true
+                                                customMacroError = null
+                                            } else {
+                                                customMacroError = "Summan av makron måste motsvara 500–10 000 kcal."
+                                            }
                                         }
                                     },
                                     label = { Text("Synka kcal från makron", fontSize = 11.sp) }
@@ -725,107 +895,195 @@ fun ProfileScreen(
                                 )
                             }
                         }
+
+                        Text(
+                            text = "Beräkningarna är generella näringsriktlinjer baserade på Mifflin-St Jeor och utgör inte medicinsk rådgivning.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
-            // Save Profile Button
+            // Save Profile Feedback + Button
             item {
-                Button(
-                    onClick = {
-                        val age = (ageText.trim().toIntOrNull() ?: 28).coerceIn(10, 120)
-                        val height = (heightText.trim().toIntOrNull() ?: 178).coerceIn(50, 260)
-                        val weight = (weightText.trim().replace(',', '.').toDoubleOrNull() ?: 75.0).coerceIn(20.0, 350.0)
-
-                        val finalCalories: Int
-                        val finalProtein: Int
-                        val finalCarbs: Int
-                        val finalFat: Int
-                        val finalWater: Int
-
-                        if (customMacrosEnabled) {
-                            val parsedCal = customCaloriesText.trim().toIntOrNull()
-                            val parsedPro = customProteinText.trim().toIntOrNull()
-                            val parsedCarb = customCarbsText.trim().toIntOrNull()
-                            val parsedFat = customFatText.trim().toIntOrNull()
-                            val parsedWater = customWaterText.trim().toIntOrNull()
-
-                            if (parsedCal == null || parsedCal !in 500..10000) {
-                                customMacroError = "Kalorimålet måste vara mellan 500 och 10 000 kcal."
-                                return@Button
-                            }
-                            if (parsedPro == null || parsedPro !in 0..1000) {
-                                customMacroError = "Proteinmålet måste vara mellan 0 och 1 000 g."
-                                return@Button
-                            }
-                            if (parsedCarb == null || parsedCarb !in 0..1500) {
-                                customMacroError = "Kolhydratmålet måste vara mellan 0 och 1 500 g."
-                                return@Button
-                            }
-                            if (parsedFat == null || parsedFat !in 0..1000) {
-                                customMacroError = "Fettmålet måste vara mellan 0 och 1 000 g."
-                                return@Button
-                            }
-                            if (parsedWater == null || parsedWater !in 0..20000) {
-                                customMacroError = "Vattenmålet måste vara mellan 0 och 20 000 ml."
-                                return@Button
-                            }
-
-                            finalCalories = parsedCal
-                            finalProtein = parsedPro
-                            finalCarbs = parsedCarb
-                            finalFat = parsedFat
-                            finalWater = parsedWater
-                        } else {
-                            finalCalories = previewTargets.calories
-                            finalProtein = previewTargets.proteinG
-                            finalCarbs = previewTargets.carbsG
-                            finalFat = previewTargets.fatG
-                            finalWater = previewTargets.waterMl
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!saveError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_save_error_banner")
+                        ) {
+                            Text(
+                                text = saveError!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
+                    } else if (showSavedConfirmation) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = EmeraldPrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_save_success_banner")
+                        ) {
+                            Text(
+                                text = "Profil sparad och synkroniserad med Firebase!",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
 
-                        customMacroError = null
-                        isSaving = true
-                        triggerConfirmationHaptic(view)
+                    Button(
+                        onClick = {
+                            if (isSaving) return@Button
 
-                        val updated = (currentProfile ?: UserProfile()).copy(
-                            userId = authUser?.uid ?: currentProfile?.userId ?: "",
-                            email = authUser?.email ?: currentProfile?.email ?: "",
-                            displayName = authUser?.displayName ?: currentProfile?.displayName ?: "",
-                            age = age,
-                            heightCm = height,
-                            weightKg = weight,
-                            activityLevel = selectedActivity,
-                            goalType = selectedGoal,
-                            targetCalories = finalCalories,
-                            targetProteinG = finalProtein,
-                            targetCarbsG = finalCarbs,
-                            targetFatG = finalFat,
-                            targetWaterMl = finalWater,
-                            customMacrosEnabled = customMacrosEnabled,
-                            addBurnedCaloriesToGoal = addBurnedCalories
-                        )
-                        onSaveProfile(updated)
-                        isSaving = false
-                        showSavedSnackbar = true
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("save_profile_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = Color.Black
-                    ),
-                    enabled = !isSaving
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black)
-                    } else {
-                        Icon(Icons.Default.Check, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Spara ändringar och uppdatera mål", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            val age = ageText.trim().toIntOrNull()
+                            val height = heightText.trim().toIntOrNull()
+                            val weight = weightText.trim().replace(',', '.').toDoubleOrNull()
+
+                            if (age == null || age !in 10..120) {
+                                saveError = "Ange en giltig ålder mellan 10 och 120 år."
+                                return@Button
+                            }
+                            if (height == null || height !in 50..260) {
+                                saveError = "Ange en giltig längd mellan 50 och 260 cm."
+                                return@Button
+                            }
+                            if (weight == null || weight !in 20.0..350.0) {
+                                saveError = "Ange en giltig vikt mellan 20 och 350 kg."
+                                return@Button
+                            }
+
+                            val effectiveGoal = if (age < 18 && selectedGoal == "lose_weight") {
+                                "eat_healthier"
+                            } else {
+                                selectedGoal
+                            }
+                            val recalculatedTargets = NutritionRepository.calculateNutritionTargets(
+                                age = age,
+                                heightCm = height,
+                                weightKg = weight,
+                                activityLevel = selectedActivity,
+                                goalType = effectiveGoal,
+                                sex = selectedSex
+                            )
+
+                            val finalCalories: Int
+                            val finalProtein: Int
+                            val finalCarbs: Int
+                            val finalFat: Int
+                            val finalWater: Int
+
+                            if (customMacrosEnabled) {
+                                val parsedCal = customCaloriesText.trim().toIntOrNull()
+                                val parsedPro = customProteinText.trim().toIntOrNull()
+                                val parsedCarb = customCarbsText.trim().toIntOrNull()
+                                val parsedFat = customFatText.trim().toIntOrNull()
+                                val parsedWater = customWaterText.trim().toIntOrNull()
+
+                                if (parsedCal == null || parsedCal !in 500..10000) {
+                                    customMacroError = "Kalorimålet måste vara mellan 500 och 10 000 kcal."
+                                    return@Button
+                                }
+                                if (parsedPro == null || parsedPro !in 0..1000) {
+                                    customMacroError = "Proteinmålet måste vara mellan 0 och 1 000 g."
+                                    return@Button
+                                }
+                                if (parsedCarb == null || parsedCarb !in 0..1500) {
+                                    customMacroError = "Kolhydratmålet måste vara mellan 0 och 1 500 g."
+                                    return@Button
+                                }
+                                if (parsedFat == null || parsedFat !in 0..1000) {
+                                    customMacroError = "Fettmålet måste vara mellan 0 och 1 000 g."
+                                    return@Button
+                                }
+                                if (parsedWater == null || parsedWater !in 0..20000) {
+                                    customMacroError = "Vattenmålet måste vara mellan 0 och 20 000 ml."
+                                    return@Button
+                                }
+
+                                finalCalories = parsedCal
+                                finalProtein = parsedPro
+                                finalCarbs = parsedCarb
+                                finalFat = parsedFat
+                                finalWater = parsedWater
+                            } else {
+                                finalCalories = recalculatedTargets.calories
+                                finalProtein = recalculatedTargets.proteinG
+                                finalCarbs = recalculatedTargets.carbsG
+                                finalFat = recalculatedTargets.fatG
+                                finalWater = recalculatedTargets.waterMl
+                            }
+
+                            customMacroError = null
+                            saveError = null
+                            showSavedConfirmation = false
+                            isSaving = true
+
+                            val updated = (currentProfile ?: UserProfile()).copy(
+                                userId = authUser?.uid ?: currentProfile?.userId ?: "",
+                                email = authUser?.email ?: currentProfile?.email ?: "",
+                                displayName = authUser?.displayName ?: currentProfile?.displayName ?: "",
+                                age = age,
+                                heightCm = height,
+                                weightKg = weight,
+                                sex = selectedSex,
+                                activityLevel = selectedActivity,
+                                goalType = effectiveGoal,
+                                targetCalories = finalCalories,
+                                targetProteinG = finalProtein,
+                                targetCarbsG = finalCarbs,
+                                targetFatG = finalFat,
+                                targetWaterMl = finalWater,
+                                customMacrosEnabled = customMacrosEnabled,
+                                addBurnedCaloriesToGoal = addBurnedCalories
+                            )
+
+                            coroutineScope.launch {
+                                val res = onSaveProfile(updated)
+                                isSaving = false
+                                if (res.isSuccess) {
+                                    selectedGoal = effectiveGoal
+                                    hasUnsavedEdits = false
+                                    showSavedConfirmation = true
+                                    triggerConfirmationHaptic(view)
+                                } else {
+                                    saveError = res.exceptionOrNull()?.localizedMessage
+                                        ?: "Kunde inte spara profilen till Firebase. Dina ändringar finns kvar."
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("save_profile_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = Color.Black
+                        ),
+                        enabled = !isSaving
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Sparar profil...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        } else {
+                            Icon(Icons.Default.Check, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Spara ändringar och uppdatera mål", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
                     }
                 }
             }
@@ -966,9 +1224,11 @@ fun ProfileScreen(
                                 checked = notificationSettings.mealRemindersEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled) requestNotifPermissionIfNeeded(null)
-                                    onSaveNotificationSettings(
-                                        notificationSettings.copy(mealRemindersEnabled = enabled)
-                                    )
+                                    coroutineScope.launch {
+                                        onSaveNotificationSettings(
+                                            notificationSettings.copy(mealRemindersEnabled = enabled)
+                                        )
+                                    }
                                 },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldPrimary),
                                 modifier = Modifier.testTag("meal_reminders_switch")
@@ -988,9 +1248,11 @@ fun ProfileScreen(
                                 FilterChip(
                                     selected = true,
                                     onClick = {
-                                        onSaveNotificationSettings(
-                                            notificationSettings.copy(breakfastHour = nextBreakfast)
-                                        )
+                                        coroutineScope.launch {
+                                            onSaveNotificationSettings(
+                                                notificationSettings.copy(breakfastHour = nextBreakfast)
+                                            )
+                                        }
                                     },
                                     label = { Text("Frukost ${notificationSettings.breakfastHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -1007,9 +1269,11 @@ fun ProfileScreen(
                                 FilterChip(
                                     selected = true,
                                     onClick = {
-                                        onSaveNotificationSettings(
-                                            notificationSettings.copy(lunchHour = nextLunch)
-                                        )
+                                        coroutineScope.launch {
+                                            onSaveNotificationSettings(
+                                                notificationSettings.copy(lunchHour = nextLunch)
+                                            )
+                                        }
                                     },
                                     label = { Text("Lunch ${notificationSettings.lunchHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -1026,9 +1290,11 @@ fun ProfileScreen(
                                 FilterChip(
                                     selected = true,
                                     onClick = {
-                                        onSaveNotificationSettings(
-                                            notificationSettings.copy(dinnerHour = nextDinner)
-                                        )
+                                        coroutineScope.launch {
+                                            onSaveNotificationSettings(
+                                                notificationSettings.copy(dinnerHour = nextDinner)
+                                            )
+                                        }
                                     },
                                     label = { Text("Middag ${notificationSettings.dinnerHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -1075,9 +1341,11 @@ fun ProfileScreen(
                                 checked = notificationSettings.waterRemindersEnabled,
                                 onCheckedChange = { enabled ->
                                     if (enabled) requestNotifPermissionIfNeeded(null)
-                                    onSaveNotificationSettings(
-                                        notificationSettings.copy(waterRemindersEnabled = enabled)
-                                    )
+                                    coroutineScope.launch {
+                                        onSaveNotificationSettings(
+                                            notificationSettings.copy(waterRemindersEnabled = enabled)
+                                        )
+                                    }
                                 },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MacroWater),
                                 modifier = Modifier.testTag("water_reminders_switch")
@@ -1094,9 +1362,11 @@ fun ProfileScreen(
                                     FilterChip(
                                         selected = isSelected,
                                         onClick = {
-                                            onSaveNotificationSettings(
-                                                notificationSettings.copy(waterIntervalHours = hours)
-                                            )
+                                            coroutineScope.launch {
+                                                onSaveNotificationSettings(
+                                                    notificationSettings.copy(waterIntervalHours = hours)
+                                                )
+                                            }
                                         },
                                         label = { Text("Var ${hours}h", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -1244,7 +1514,11 @@ fun ProfileScreen(
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = "Testa Gemini-anslutning och debug-tokens",
+                                    text = if (BuildConfig.DEBUG) {
+                                        "Testa Gemini-anslutning och debug-tokens"
+                                    } else {
+                                        "Verifiera Gemini-anslutning och App Check"
+                                    },
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

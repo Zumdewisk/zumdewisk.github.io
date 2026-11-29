@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.diagnostics.AiDiagnosticsService
 import com.example.data.diagnostics.AppCheckDiagnostics
@@ -461,7 +462,9 @@ private fun AppCheckTabContent(
                     Text("Detaljerad information:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("• Projekt: ${appCheckDiag?.projectId ?: "..."}", fontSize = 12.sp)
                     Text("• Byggläge: ${appCheckDiag?.buildVariant ?: "..."}", fontSize = 12.sp)
-                    Text("• Debug-token sparad: ${if (appCheckDiag?.hasDebugSecretStored == true) "Ja (${appCheckDiag.debugSecretDisplay})" else "Nej"}", fontSize = 12.sp)
+                    if (BuildConfig.DEBUG) {
+                        Text("• Debug-token sparad: ${if (appCheckDiag?.hasDebugSecretStored == true) "Ja (${appCheckDiag.debugSecretDisplay})" else "Nej"}", fontSize = 12.sp)
+                    }
                     Text("• Standard token: ${appCheckDiag?.standardTokenDetails ?: "Ej testad"}", fontSize = 12.sp)
                     Text("• Limited-use token: ${appCheckDiag?.limitedUseTokenDetails ?: "Ej testad"}", fontSize = 12.sp)
 
@@ -476,45 +479,59 @@ private fun AppCheckTabContent(
             }
         }
 
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Manuell hantering av debug-token:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(
-                        "Om du har en registrerad debug-token i Firebase Console kan du klistra in den här och spara:",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        if (BuildConfig.DEBUG) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Manuell hantering av debug-token:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            "Om du har en registrerad debug-token i Firebase Console kan du klistra in den här och spara:",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                    OutlinedTextField(
-                        value = customDebugToken,
-                        onValueChange = onCustomDebugTokenChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Klistra in ny token (dold text)...", fontSize = 12.sp) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-                    )
+                        OutlinedTextField(
+                            value = customDebugToken,
+                            onValueChange = onCustomDebugTokenChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Klistra in ny token (dold text)...", fontSize = 12.sp) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onSaveCustomToken,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text("Spara och aktivera", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onSaveCustomToken,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Spara och aktivera", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            }
 
-                        OutlinedButton(
-                            onClick = onRefresh,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Uppdatera status", modifier = Modifier.size(16.dp))
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Uppdatera status", modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
+                }
+            }
+        } else {
+            item {
+                OutlinedButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Uppdatera Play Integrity-status", fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -646,9 +663,10 @@ private fun CameraVisionTabContent(
                     modifier = Modifier.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (lastCameraBitmap != null) {
+                    val validBitmap = lastCameraBitmap?.takeUnless { it.isRecycled }
+                    if (validBitmap != null) {
                         Image(
-                            bitmap = lastCameraBitmap.asImageBitmap(),
+                            bitmap = validBitmap.asImageBitmap(),
                             contentDescription = "Senaste kamerabild",
                             modifier = Modifier
                                 .size(70.dp)
@@ -671,12 +689,12 @@ private fun CameraVisionTabContent(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (lastCameraBitmap != null) "Kamerabild tillgänglig" else "Ingen bild tagen ännu",
+                            text = if (validBitmap != null) "Kamerabild tillgänglig" else "Ingen bild tagen ännu",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
                         Text(
-                            text = if (lastCameraBitmap != null) "${lastCameraBitmap.width}x${lastCameraBitmap.height} px (${lastCameraBitmap.config})" else "Gå till kameran och ta en bild, eller kör resursbildtestet.",
+                            text = if (validBitmap != null) "${validBitmap.width}x${validBitmap.height} px (${validBitmap.config})" else "Gå till kameran och ta en bild, eller kör resursbildtestet.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -684,7 +702,7 @@ private fun CameraVisionTabContent(
 
                     Button(
                         onClick = onRunTest,
-                        enabled = !isLoading && lastCameraBitmap != null,
+                        enabled = !isLoading && validBitmap != null,
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black)
                     ) {

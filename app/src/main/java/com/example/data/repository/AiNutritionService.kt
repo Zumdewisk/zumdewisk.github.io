@@ -1084,11 +1084,13 @@ class AiNutritionService {
     }
 
     private fun scaleBitmapForAi(bitmap: Bitmap, maxDimension: Int = 384): Bitmap {
+        require(!bitmap.isRecycled) { "Bilden har frigjorts ur minnet." }
         // Guarantee software ARGB_8888 bitmap so hardware bitmap encoding never fails
         val isHardware = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
                 bitmap.config == Bitmap.Config.HARDWARE
         val softwareBitmap = if (isHardware || bitmap.config == null) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Kunde inte förbereda bilden för analys.")
         } else {
             bitmap
         }
@@ -1100,15 +1102,25 @@ class AiNutritionService {
         val ratio = minOf(maxDimension.toFloat() / width, maxDimension.toFloat() / height)
         val targetWidth = (width * ratio).toInt().coerceAtLeast(1)
         val targetHeight = (height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(softwareBitmap, targetWidth, targetHeight, true)
+        return try {
+            Bitmap.createScaledBitmap(softwareBitmap, targetWidth, targetHeight, true)
+        } finally {
+            if (softwareBitmap !== bitmap && !softwareBitmap.isRecycled) {
+                softwareBitmap.recycle()
+            }
+        }
     }
 
     suspend fun analyzeFoodImage(bitmap: Bitmap, mealHint: String? = null): Result<AiMealAnalysisResult> {
         val startTime = System.currentTimeMillis()
+        if (bitmap.isRecycled) {
+            return Result.failure(IllegalStateException("Bilden är inte längre tillgänglig i minnet. Ta en ny bild."))
+        }
         val scaled = scaleBitmapForAi(bitmap, 384)
         Log.d(TAG, "[Gemini Vision] 📸 Mottog bild: dimensioner=${bitmap.width}x${bitmap.height}, nedskalad=${scaled.width}x${scaled.height}")
 
         if (!isFirebaseReady()) {
+            if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
             Log.e(TAG, "[Gemini Vision] Firebase är inte redo.")
             return Result.failure(IllegalStateException("Firebase-instansen är inte redo. Kontrollera internetanslutningen och försök igen."))
         }
@@ -1163,6 +1175,10 @@ class AiNutritionService {
             val duration = System.currentTimeMillis() - startTime
             Log.e(TAG, "[Gemini Vision] ❌ Både $PRIMARY_MODEL_NAME och $FALLBACK_MODEL_NAME misslyckades efter ${duration}ms (${e.javaClass.simpleName}: ${e.message})", e)
             Result.failure(toFriendlyCloudException(e, "Bildanalys"))
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) {
+                scaled.recycle()
+            }
         }
     }
 
@@ -1223,6 +1239,8 @@ class AiNutritionService {
             val timeoutMsg = "Fristående bildanalystest nådde timeout efter ${duration / 1000}s. Kontrollera nätverket och försök igen."
             Log.e(TAG, "[Gemini Vision Test] ⏱️ Timeout vid test efter ${duration}ms: ${e.message}", e)
             Result.failure(Exception(timeoutMsg, e))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "[Gemini Vision Test] ❌ Fristående bildanalystest misslyckades: ${e.message}", e)
             Result.failure(e)
@@ -1612,6 +1630,13 @@ class AiNutritionService {
             "- ${meal.mealType.replaceFirstChar { it.uppercase() }}: ${meal.name} (${meal.calories} kcal, ${meal.protein}g protein, ${meal.carbs}g kolhydrater, ${meal.fat}g fett)"
         }.ifBlank { "Inga måltider registrerade ännu idag." }
 
+        val isMinor = (profile?.age ?: 28) < 18
+        val minorSafetyNote = if (isMinor) {
+            "\n- VIKTIG SÄKERHETSREGEL: Användaren är under 18 år. Ge ALDRIG råd om viktnedgång, bantning, kalorirestriktion eller kaloriunderskott. Fokusera uteslutande på hälsosam näring, energi och välmående."
+        } else {
+            ""
+        }
+
         val contextPrompt = """
             Kontext för användaren:
             - Dagsmål: ${profile?.targetCalories ?: 2200} kcal, ${profile?.targetProteinG ?: 140}g protein, ${profile?.targetCarbsG ?: 220}g kolhydrater, ${profile?.targetFatG ?: 70}g fett, ${profile?.targetWaterMl ?: 2500} ml vatten.
@@ -1620,7 +1645,7 @@ class AiNutritionService {
               * Protein: ${totalProteinConsumed.toInt()} / ${profile?.targetProteinG ?: 140} g
               * Kolhydrater: ${totalCarbsConsumed.toInt()} / ${profile?.targetCarbsG ?: 220} g
               * Fett: ${totalFatConsumed.toInt()} / ${profile?.targetFatG ?: 70} g
-              * Vatten: $todayWaterMl / ${profile?.targetWaterMl ?: 2500} ml
+              * Vatten: $todayWaterMl / ${profile?.targetWaterMl ?: 2500} ml$minorSafetyNote
             - Måltider som ätits idag:
             $mealsSummary
 
@@ -1719,7 +1744,8 @@ class AiNutritionService {
         customNotes: String = "",
         userProfile: UserProfile? = null
     ): Result<AiDailyMealPlan> {
-        val safeCalories = dailyCalories.coerceIn(1000, 6000)
+        val isMinor = (userProfile?.age ?: 28) < 18
+        val safeCalories = dailyCalories.coerceIn(if (isMinor) 1400 else 1000, 6000)
         val safeMealsPerDay = mealsPerDay.coerceIn(3, 6)
 
         if (!isFirebaseReady()) {
@@ -1735,6 +1761,9 @@ class AiNutritionService {
                     appendLine("- Dagligt kalorimål: $safeCalories kcal")
                     appendLine("- Antal måltider per dag: $safeMealsPerDay st")
                     appendLine("- Kostpreferenser: $prefsText")
+                    if (isMinor) {
+                        appendLine("- Säkerhetsregel: Användaren är under 18 år. Ge balanserade, näringsrika måltider utan viktnedgångs- eller bantningsfokus.")
+                    }
                     if (userProfile != null) {
                         appendLine("- Användarens makromål: Protein ${userProfile.targetProteinG} g, Kolhydrater ${userProfile.targetCarbsG} g, Fett ${userProfile.targetFatG} g")
                     }
@@ -1822,29 +1851,35 @@ class AiNutritionService {
                     append("Korrigera måltiden och näringsvärdena exakt enligt användarens feedback, formulera en lärd regel i 'learned_rule' och bekräfta i 'ai_reply'. Svara ENDAST med giltig JSON.")
                 }
 
-                val scaledBitmap = imageBitmap?.let { scaleBitmapForAi(it, 800) }
-                val promptContent = content {
-                    if (scaledBitmap != null) {
-                        image(scaledBitmap)
+                val scaledBitmap = imageBitmap?.takeIf { !it.isRecycled }?.let { scaleBitmapForAi(it, 800) }
+                val rawJson = try {
+                    val promptContent = content {
+                        if (scaledBitmap != null) {
+                            image(scaledBitmap)
+                        }
+                        text(prompt)
                     }
-                    text(prompt)
-                }
 
-                val response = try {
-                    executeWithAppCheckRetry {
-                        correctionModel.generateContent(promptContent)
+                    val response = try {
+                        executeWithAppCheckRetry {
+                            correctionModel.generateContent(promptContent)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "[MealCorrection AI] Primär modell ($PRIMARY_MODEL_NAME) misslyckades, växlar till $FALLBACK_MODEL_NAME", e)
+                        executeWithAppCheckRetry {
+                            correctionModelFallback.generateContent(promptContent)
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "[MealCorrection AI] Primär modell ($PRIMARY_MODEL_NAME) misslyckades, växlar till $FALLBACK_MODEL_NAME", e)
-                    executeWithAppCheckRetry {
-                        correctionModelFallback.generateContent(promptContent)
+
+                    response.text
+                        ?: throw IllegalStateException("Gemini returnerade ett tomt svar vid rättning.")
+                } finally {
+                    if (scaledBitmap != null && scaledBitmap !== imageBitmap && !scaledBitmap.isRecycled) {
+                        scaledBitmap.recycle()
                     }
                 }
-
-                val rawJson = response.text
-                    ?: throw IllegalStateException("Gemini returnerade ett tomt svar vid rättning.")
                 val parsed = AiMealCorrectionParser.parse(rawJson, originalMealName)
                 Result.success(parsed)
             }
@@ -1941,6 +1976,9 @@ class AiNutritionService {
             return Result.failure(IllegalStateException("Firebase är inte redo. Kontrollera internetanslutningen och försök igen."))
         }
 
+        if (bitmap.isRecycled) {
+            return Result.failure(IllegalStateException("Bilden är inte längre tillgänglig i minnet. Ta en ny bild."))
+        }
         val scaled = scaleBitmapForAi(bitmap, 1024)
         return try {
             withTimeout(50_000L) {
@@ -2030,6 +2068,10 @@ class AiNutritionService {
         } catch (e: Exception) {
             Log.e(TAG, "[Nutrition Label OCR] Både $PRIMARY_MODEL_NAME och $FALLBACK_MODEL_NAME misslyckades", e)
             Result.failure(toFriendlyCloudException(e, "Näringstabellsskanning"))
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) {
+                scaled.recycle()
+            }
         }
     }
 }

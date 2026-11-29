@@ -11,6 +11,7 @@
         "age": { "type": "integer", "description": "Age in years (10-120)." },
         "heightCm": { "type": "integer", "description": "Height in centimeters (50-250)." },
         "weightKg": { "type": "number", "description": "Current body weight in kilograms." },
+        "sex": { "type": "string", "enum": ["unspecified", "male", "female"], "description": "Optional biological sex for BMR calculation." },
         "targetWeightKg": { "type": "number", "description": "Optional target body weight in kilograms." },
         "activityLevel": { "type": "string", "enum": ["sedentary", "light", "moderate", "active", "very_active"] },
         "goalType": { "type": "string", "enum": ["lose_weight", "maintain", "gain_weight", "eat_healthier", "build_muscle"] },

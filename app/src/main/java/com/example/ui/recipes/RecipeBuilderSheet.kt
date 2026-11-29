@@ -88,7 +88,7 @@ fun RecipeBuilderSheet(
     existingRecipe: Recipe? = null,
     aiNutritionService: AiNutritionService?,
     onDismiss: () -> Unit,
-    onSaveRecipe: (Recipe) -> Unit
+    onSaveRecipe: suspend (Recipe) -> Result<String>
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -102,6 +102,8 @@ fun RecipeBuilderSheet(
     var searchVersion by remember { mutableIntStateOf(0) }
     var isAiSearching by remember { mutableStateOf(false) }
     var aiStatusText by remember { mutableStateOf<String?>(null) }
+    var isSavingRecipe by remember(existingRecipe) { mutableStateOf(false) }
+    var saveRecipeError by remember(existingRecipe) { mutableStateOf<String?>(null) }
 
     var foodForAmountDialog by remember { mutableStateOf<SwedishFoodEntry?>(null) }
 
@@ -128,7 +130,7 @@ fun RecipeBuilderSheet(
     val perServingFiber = remember(totalFiber, servings) { totalFiber / servings.coerceAtLeast(1) }
 
     com.example.ui.components.KeyboardAwareModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSavingRecipe) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -150,7 +152,8 @@ fun RecipeBuilderSheet(
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = { if (!isSavingRecipe) onDismiss() },
+                    enabled = !isSavingRecipe,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Stäng receptskapare")
@@ -499,11 +502,25 @@ fun RecipeBuilderSheet(
                 item { Spacer(modifier = Modifier.height(8.dp)) }
             }
 
+            if (!saveRecipeError.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = saveRecipeError!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("recipe_save_error_text")
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
-            val canSave = recipeName.isNotBlank() && ingredients.isNotEmpty()
+            val canSave = recipeName.isNotBlank() && ingredients.isNotEmpty() && !isSavingRecipe
             Button(
                 onClick = {
+                    if (isSavingRecipe) return@Button
                     val saved = Recipe.fromIngredients(
                         recipeId = existingRecipe?.recipeId ?: "",
                         userId = existingRecipe?.userId ?: "",
@@ -512,7 +529,16 @@ fun RecipeBuilderSheet(
                         servings = servings,
                         ingredients = ingredients
                     )
-                    onSaveRecipe(saved)
+                    isSavingRecipe = true
+                    saveRecipeError = null
+                    coroutineScope.launch {
+                        val res = onSaveRecipe(saved)
+                        isSavingRecipe = false
+                        if (res.isFailure) {
+                            saveRecipeError = res.exceptionOrNull()?.localizedMessage
+                                ?: "Kunde inte spara receptet. Försök igen."
+                        }
+                    }
                 },
                 enabled = canSave,
                 modifier = Modifier
@@ -526,12 +552,22 @@ fun RecipeBuilderSheet(
                     contentColor = Color.Black
                 )
             ) {
-                Icon(Icons.Default.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (existingRecipe == null) "Spara recept ($perServingKcal kcal/port)" else "Uppdatera recept",
-                    fontWeight = FontWeight.Bold
-                )
+                if (isSavingRecipe) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.Black
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Sparar recept...", fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (existingRecipe == null) "Spara recept ($perServingKcal kcal/port)" else "Uppdatera recept",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

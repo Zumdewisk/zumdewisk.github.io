@@ -74,20 +74,20 @@ fun TrainingAndHealthScreen(
     onRequestHealthConnectPermissions: () -> Unit,
     onOpenHealthConnectSettings: () -> Unit,
     onRefreshHealthConnect: () -> Unit,
-    onLogWorkout: (
+    onLogWorkout: suspend (
         workoutType: WorkoutType,
         title: String,
         durationMinutes: Int,
         caloriesBurned: Int,
         notes: String,
         syncToHealthConnect: Boolean
-    ) -> Unit,
-    onDeleteWorkout: (String) -> Unit,
+    ) -> Result<String>,
+    onDeleteWorkout: suspend (String) -> Result<Unit>,
     weightLogs: List<WeightLog>,
-    onLogWeight: (weightKg: Double, date: String, note: String) -> Unit,
-    onDeleteWeightLog: (logId: String) -> Unit,
-    onToggleAddBurnedCalories: (Boolean) -> Unit = {},
-    onSaveTargetWeight: (Double?) -> Unit = {}
+    onLogWeight: suspend (weightKg: Double, date: String, note: String) -> Result<String>,
+    onDeleteWeightLog: suspend (logId: String) -> Result<Unit>,
+    onToggleAddBurnedCalories: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) },
+    onSaveTargetWeight: suspend (Double?) -> Result<Unit> = { Result.success(Unit) }
 ) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Träning & Aktivitet, 1 = Vikt & Hälsa
 

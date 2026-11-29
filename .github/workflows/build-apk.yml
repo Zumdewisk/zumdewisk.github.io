@@ -3,6 +3,12 @@ name: Bygg och publicera Android APK
 on:
   push:
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: "Kräv Release APK-bygge (misslyckas om KEYSTORE_BASE64/lösenord saknas)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -217,17 +223,30 @@ jobs:
           PY
           cat release-apks/version.json
 
-      - name: Kontrollera om release-keystore finns
+      - name: Kontrollera om release-keystore finns och är giltig
         id: check_release
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PW: ${{ secrets.STORE_PASSWORD }}
           KEY_PW: ${{ secrets.KEY_PASSWORD }}
+          FORCE_RELEASE: ${{ github.event.inputs.build_release }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PW" ] && [ -n "$KEY_PW" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
+          SET_COUNT=0
+          [ -n "$KEYSTORE_B64" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$STORE_PW" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEY_PW" ] && SET_COUNT=$((SET_COUNT + 1))
+
+          if [ "$SET_COUNT" -eq 0 ]; then
+            if [ "$FORCE_RELEASE" = "true" ]; then
+              echo "::error::Release-bygge begärdes men KEYSTORE_BASE64, STORE_PASSWORD och KEY_PASSWORD saknas i GitHub Secrets."
+              exit 1
+            fi
             echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ "$SET_COUNT" -lt 3 ]; then
+            echo "::error::Ofullständig release-signering: ange alla tre GitHub Secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Ingen slumpad keystore får skapas."
+            exit 1
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Bygg Release APK (om keystore-hemligheter finns)
@@ -239,12 +258,18 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
         run: |
-          echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_PATH"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
+            rm -f "$KEYSTORE_PATH"
+            echo "::error::Kunde inte verifiera KEYSTORE_BASE64 / STORE_PASSWORD / alias 'upload'. Kontrollera GitHub Secrets."
+            exit 1
+          fi
           gradle assembleRelease \
             -PappVersionCode="${{ steps.version_meta.outputs.version_code }}" \
             -PappVersionName="${{ steps.version_meta.outputs.version_name }}" \
             --no-daemon --no-configuration-cache --stacktrace --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Djava.awt.headless=true -Dfile.encoding=UTF-8"
+          rm -f "$KEYSTORE_PATH"
           cp app/build/outputs/apk/release/app-release.apk release-apks/Zevra-release.apk
 
       - name: Ladda upp APK som Workflow Artifact

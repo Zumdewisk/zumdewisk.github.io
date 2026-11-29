@@ -96,6 +96,10 @@ import com.example.data.model.FoodIngredient
 import com.example.data.model.MealItem
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.example.data.repository.StorageRepository
 import com.example.ui.scanner.AiCorrectionSheet
 import com.example.ui.scanner.VoiceMealLogSheet
 import com.example.ui.theme.EmeraldDark
@@ -116,9 +120,9 @@ fun FoodDiaryScreen(
     meals: List<MealItem>,
     onAddMealWithAi: (String) -> Unit,
     onAddMealManual: (String) -> Unit,
-    onDeleteMeal: (String) -> Unit,
-    onCopyMeal: (MealItem, String) -> Unit,
-    onUpdateMeal: (MealItem) -> Unit = {},
+    onDeleteMeal: suspend (String) -> Result<Unit>,
+    onCopyMeal: suspend (MealItem, String) -> Result<Unit>,
+    onUpdateMeal: suspend (MealItem) -> Result<Unit> = { Result.success(Unit) },
     aiNutritionService: AiNutritionService? = null,
     learnedCorrections: List<AiFoodCorrection> = emptyList(),
     onCorrectionLearned: (AiFoodCorrection) -> Unit = {},
@@ -127,12 +131,27 @@ fun FoodDiaryScreen(
     focusTrigger: Int = 0,
     allMeals: List<MealItem> = emptyList(),
     previousDateStr: String = "",
-    onCopyMealsBatch: (List<MealItem>, String, String) -> Unit = { batch, targetDate, _ ->
-        batch.forEach { onCopyMeal(it, targetDate) }
+    onCopyMealsBatch: suspend (List<MealItem>, String, String) -> Result<Int> = { batch, targetDate, _ ->
+        var copied = 0
+        var firstFailure: Throwable? = null
+        for (item in batch) {
+            val res = onCopyMeal(item, targetDate)
+            if (res.isFailure) {
+                firstFailure = res.exceptionOrNull() ?: IllegalStateException("Kopiering misslyckades")
+                break
+            }
+            copied++
+        }
+        if (firstFailure != null) {
+            Result.failure(firstFailure)
+        } else {
+            Result.success(copied)
+        }
     },
     onVoiceMealAnalyzed: ((AiMealAnalysisResult, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         FavoritesManager.ensureLoaded(context)
     }
@@ -144,6 +163,7 @@ fun FoodDiaryScreen(
     var selectedCategoryForAdd by remember { mutableStateOf<String?>(null) }
     var voiceCategoryForSheet by remember { mutableStateOf<String?>(null) }
     var highlightedCategory by remember { mutableStateOf<String?>(null) }
+    var isDiaryActionBusy by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val categories = listOf(
@@ -342,8 +362,15 @@ fun FoodDiaryScreen(
                                         val bKcal = yesterdayBreakfast.sumOf { it.calories }
                                         Button(
                                             onClick = {
-                                                onCopyMealsBatch(yesterdayBreakfast, currentDate, "Gårdagens frukost")
+                                                if (!isDiaryActionBusy) {
+                                                    isDiaryActionBusy = true
+                                                    coroutineScope.launch {
+                                                        onCopyMealsBatch(yesterdayBreakfast, currentDate, "Gårdagens frukost")
+                                                        isDiaryActionBusy = false
+                                                    }
+                                                }
                                             },
+                                            enabled = !isDiaryActionBusy,
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = EmeraldPrimary,
@@ -369,8 +396,15 @@ fun FoodDiaryScreen(
                                     if (yesterdayMeals.size > yesterdayBreakfast.size) {
                                         OutlinedButton(
                                             onClick = {
-                                                onCopyMealsBatch(yesterdayMeals, currentDate, "Gårdagens måltider")
+                                                if (!isDiaryActionBusy) {
+                                                    isDiaryActionBusy = true
+                                                    coroutineScope.launch {
+                                                        onCopyMealsBatch(yesterdayMeals, currentDate, "Gårdagens måltider")
+                                                        isDiaryActionBusy = false
+                                                    }
+                                                }
                                             },
+                                            enabled = !isDiaryActionBusy,
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                             border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.6f)),
@@ -408,7 +442,13 @@ fun FoodDiaryScreen(
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .clickable { onCopyMeal(sample, currentDate) }
+                                                .clickable(enabled = !isDiaryActionBusy) {
+                                                    isDiaryActionBusy = true
+                                                    coroutineScope.launch {
+                                                        onCopyMeal(sample, currentDate)
+                                                        isDiaryActionBusy = false
+                                                    }
+                                                }
                                                 .testTag("eat_again_chip_$idx")
                                         ) {
                                             Row(
@@ -463,7 +503,15 @@ fun FoodDiaryScreen(
                         meals = categoryMeals,
                         yesterdayCategoryMeals = yesterdayCategoryMeals,
                         onCopyYesterdayCategory = if (yesterdayCategoryMeals.isNotEmpty()) {
-                            { onCopyMealsBatch(yesterdayCategoryMeals, currentDate, "Gårdagens ${catTitle.lowercase()}") }
+                            {
+                                if (!isDiaryActionBusy) {
+                                    isDiaryActionBusy = true
+                                    coroutineScope.launch {
+                                        onCopyMealsBatch(yesterdayCategoryMeals, currentDate, "Gårdagens ${catTitle.lowercase()}")
+                                        isDiaryActionBusy = false
+                                    }
+                                }
+                            }
                         } else null,
                         favoriteFoods = favoriteFoods,
                         isHighlighted = highlightedCategory == catKey,
@@ -473,7 +521,15 @@ fun FoodDiaryScreen(
                             { mealToCorrectWithAi = it }
                         } else null,
                         onDeleteMeal = { mealToDelete = it },
-                        onCopyMeal = { onCopyMeal(it, currentDate) },
+                        onCopyMeal = { meal ->
+                            if (!isDiaryActionBusy) {
+                                isDiaryActionBusy = true
+                                coroutineScope.launch {
+                                    onCopyMeal(meal, currentDate)
+                                    isDiaryActionBusy = false
+                                }
+                            }
+                        },
                         onToggleFavoriteMeal = { FavoritesManager.toggleFavoriteMeal(context, it) }
                     )
                 }
@@ -642,7 +698,9 @@ fun FoodDiaryScreen(
                             itemsJson = FoodIngredient.serializeList(analysis.items),
                             aiAnalyzed = true
                         )
-                        onCopyMeal(newMeal, currentDate)
+                        coroutineScope.launch {
+                            onCopyMeal(newMeal, currentDate)
+                        }
                     }
                 }
             )
@@ -651,24 +709,57 @@ fun FoodDiaryScreen(
 
     // Confirmation Dialog: Delete Meal
     mealToDelete?.let { meal ->
+        var isDeleting by remember(meal) { mutableStateOf(false) }
+        var deleteError by remember(meal) { mutableStateOf<String?>(null) }
+
         AlertDialog(
-            onDismissRequest = { mealToDelete = null },
+            onDismissRequest = { if (!isDeleting) mealToDelete = null },
             title = { Text("Ta bort måltid?") },
-            text = { Text("Är du säker på att du vill ta bort '${meal.name}' från matdagboken?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Är du säker på att du vill ta bort '${meal.name}' från matdagboken?")
+                    if (!deleteError.isNullOrBlank()) {
+                        Text(
+                            text = deleteError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
+                        if (isDeleting) return@Button
                         val id = meal.id.ifBlank { meal.mealId }
-                        onDeleteMeal(id)
-                        mealToDelete = null
+                        isDeleting = true
+                        deleteError = null
+                        coroutineScope.launch {
+                            val res = onDeleteMeal(id)
+                            isDeleting = false
+                            if (res.isSuccess) {
+                                mealToDelete = null
+                            } else {
+                                deleteError = res.exceptionOrNull()?.localizedMessage
+                                    ?: "Kunde inte ta bort måltiden. Försök igen."
+                            }
+                        }
                     },
+                    enabled = !isDeleting,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Ta bort")
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Tar bort...")
+                    } else {
+                        Text("Ta bort")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { mealToDelete = null }) {
+                TextButton(onClick = { mealToDelete = null }, enabled = !isDeleting) {
                     Text("Avbryt")
                 }
             }
@@ -678,6 +769,8 @@ fun FoodDiaryScreen(
     // Interactive Portion Size Editor Bottom Sheet for logged meals
     mealToEdit?.let { meal ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var isSavingPortion by remember(meal) { mutableStateOf(false) }
+        var portionSaveError by remember(meal) { mutableStateOf<String?>(null) }
         val baseIngredients = remember(meal) { meal.getParsedIngredients() }
         val gramsInputs = remember(meal) {
             mutableStateListOf<String>().apply {
@@ -744,7 +837,7 @@ fun FoodDiaryScreen(
         }
 
         com.example.ui.components.KeyboardAwareModalBottomSheet(
-            onDismissRequest = { mealToEdit = null },
+            onDismissRequest = { if (!isSavingPortion) mealToEdit = null },
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surface
         ) {
@@ -773,7 +866,11 @@ fun FoodDiaryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { mealToEdit = null }, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = { if (!isSavingPortion) mealToEdit = null },
+                        enabled = !isSavingPortion,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(Icons.Default.Close, contentDescription = "Stäng")
                     }
                 }
@@ -923,8 +1020,19 @@ fun FoodDiaryScreen(
                     }
                 }
 
+                if (!portionSaveError.isNullOrBlank()) {
+                    Text(
+                        text = portionSaveError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("edit_meal_error_text")
+                    )
+                }
+
                 Button(
                     onClick = {
+                        if (isSavingPortion) return@Button
                         val updatedMeal = meal.copy(
                             calories = previewCalories.coerceIn(0, 10000),
                             protein = previewProtein.coerceAtLeast(0.0),
@@ -939,9 +1047,20 @@ fun FoodDiaryScreen(
                                 meal.itemsJson
                             }
                         )
-                        onUpdateMeal(updatedMeal)
-                        mealToEdit = null
+                        isSavingPortion = true
+                        portionSaveError = null
+                        coroutineScope.launch {
+                            val res = onUpdateMeal(updatedMeal)
+                            isSavingPortion = false
+                            if (res.isSuccess) {
+                                mealToEdit = null
+                            } else {
+                                portionSaveError = res.exceptionOrNull()?.localizedMessage
+                                    ?: "Kunde inte spara portionsändringen. Försök igen."
+                            }
+                        }
                     },
+                    enabled = !isSavingPortion,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = EmeraldPrimary,
@@ -952,21 +1071,30 @@ fun FoodDiaryScreen(
                         .height(50.dp)
                         .testTag("confirm_edit_meal_portion_button")
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Spara ny portion ($previewCalories kcal)",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+                    if (isSavingPortion) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.Black)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sparar portion...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    } else {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Spara ny portion ($previewCalories kcal)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
 
                 if (aiNutritionService != null) {
                     OutlinedButton(
                         onClick = {
-                            mealToEdit = null
-                            mealToCorrectWithAi = meal
+                            if (!isSavingPortion) {
+                                mealToEdit = null
+                                mealToCorrectWithAi = meal
+                            }
                         },
+                        enabled = !isSavingPortion,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1018,11 +1146,14 @@ fun FoodDiaryScreen(
                         itemsJson = FoodIngredient.serializeList(corrected.items),
                         aiAnalyzed = true
                     )
-                    onUpdateMeal(updatedMeal)
-                    if (learnedCorrection != null) {
-                        onCorrectionLearned(learnedCorrection)
+                    val res = onUpdateMeal(updatedMeal)
+                    if (res.isSuccess) {
+                        if (learnedCorrection != null) {
+                            onCorrectionLearned(learnedCorrection)
+                        }
+                        mealToCorrectWithAi = null
                     }
-                    mealToCorrectWithAi = null
+                    res
                 },
                 onDeleteLearnedRule = onDeleteLearnedRule
             )
@@ -1243,7 +1374,10 @@ private fun MealEntryRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (meal.imageUrl.isNotBlank()) {
+            val hasValidImage = remember(meal.imageUrl) {
+                StorageRepository.isImageAvailable(meal.imageUrl)
+            }
+            if (hasValidImage) {
                 AsyncImage(
                     model = meal.imageUrl,
                     contentDescription = meal.name,

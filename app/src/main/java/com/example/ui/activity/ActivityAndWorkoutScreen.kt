@@ -66,7 +66,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,23 +112,24 @@ fun ActivityAndWorkoutScreen(
     onRequestHealthConnectPermissions: () -> Unit,
     onOpenHealthConnectSettings: () -> Unit,
     onRefreshHealthConnect: () -> Unit,
-    onLogWorkout: (
+    onLogWorkout: suspend (
         workoutType: WorkoutType,
         title: String,
         durationMinutes: Int,
         caloriesBurned: Int,
         notes: String,
         syncToHealthConnect: Boolean
-    ) -> Unit,
-    onDeleteWorkout: (String) -> Unit,
+    ) -> Result<String>,
+    onDeleteWorkout: suspend (String) -> Result<Unit>,
     onBack: () -> Unit = {},
     showTopBar: Boolean = true,
     onPreviousDay: (() -> Unit)? = null,
     onNextDay: (() -> Unit)? = null,
     addBurnedCaloriesToGoal: Boolean = true,
-    onToggleAddBurnedCalories: (Boolean) -> Unit = {}
+    onToggleAddBurnedCalories: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) }
 ) {
     val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
     var selectedType by remember { mutableStateOf(WorkoutType.STRENGTH) }
     var customTitle by remember { mutableStateOf("") }
     var durationText by remember { mutableStateOf("45") }
@@ -136,6 +139,10 @@ fun ActivityAndWorkoutScreen(
     var syncToHealthConnect by remember(hasHealthConnectWritePermission) {
         mutableStateOf(hasHealthConnectWritePermission)
     }
+    var isSavingWorkout by remember { mutableStateOf(false) }
+    var workoutSaveError by remember { mutableStateOf<String?>(null) }
+    var deletingWorkoutId by remember { mutableStateOf<String?>(null) }
+    var isTogglingCalorieRule by remember { mutableStateOf(false) }
 
     val durationMinutes = durationText.toIntOrNull()?.coerceIn(1, 600) ?: 0
     val autoEstimatedCalories = remember(selectedType, userWeightKg, durationMinutes) {
@@ -378,9 +385,18 @@ fun ActivityAndWorkoutScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Switch(
                                 checked = addBurnedCaloriesToGoal,
+                                enabled = !isTogglingCalorieRule,
                                 onCheckedChange = { enabled ->
-                                    triggerConfirmationHaptic(view)
-                                    onToggleAddBurnedCalories(enabled)
+                                    if (!isTogglingCalorieRule) {
+                                        isTogglingCalorieRule = true
+                                        coroutineScope.launch {
+                                            val res = onToggleAddBurnedCalories(enabled)
+                                            if (res.isSuccess) {
+                                                triggerConfirmationHaptic(view)
+                                            }
+                                            isTogglingCalorieRule = false
+                                        }
+                                    }
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.Black,
@@ -875,24 +891,44 @@ fun ActivityAndWorkoutScreen(
                             }
                         }
 
+                        if (!workoutSaveError.isNullOrBlank()) {
+                            Text(
+                                text = workoutSaveError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("workout_save_error_text")
+                            )
+                        }
+
                         Button(
                             onClick = {
-                                if (durationMinutes > 0) {
+                                if (durationMinutes > 0 && !isSavingWorkout) {
                                     val titleToSave = customTitle.trim().ifBlank { selectedType.displayName }
-                                    onLogWorkout(
-                                        selectedType,
-                                        titleToSave,
-                                        durationMinutes,
-                                        effectiveCalories,
-                                        notesText.trim(),
-                                        syncToHealthConnect && hasHealthConnectWritePermission
-                                    )
-                                    customTitle = ""
-                                    notesText = ""
-                                    caloriesManuallyEdited = false
+                                    isSavingWorkout = true
+                                    workoutSaveError = null
+                                    coroutineScope.launch {
+                                        val res = onLogWorkout(
+                                            selectedType,
+                                            titleToSave,
+                                            durationMinutes,
+                                            effectiveCalories,
+                                            notesText.trim(),
+                                            syncToHealthConnect && hasHealthConnectWritePermission
+                                        )
+                                        isSavingWorkout = false
+                                        if (res.isSuccess) {
+                                            customTitle = ""
+                                            notesText = ""
+                                            caloriesManuallyEdited = false
+                                        } else {
+                                            workoutSaveError = res.exceptionOrNull()?.localizedMessage
+                                                ?: "Kunde inte spara träningspass. Försök igen."
+                                        }
+                                    }
                                 }
                             },
-                            enabled = durationMinutes > 0 && effectiveCalories > 0,
+                            enabled = durationMinutes > 0 && effectiveCalories > 0 && !isSavingWorkout,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -903,11 +939,25 @@ fun ActivityAndWorkoutScreen(
                                 contentColor = Color.Black
                             )
                         ) {
-                            Text(
-                                text = "Logga träningspass (+$effectiveCalories kcal)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
+                            if (isSavingWorkout) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Sparar träningspass...",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            } else {
+                                Text(
+                                    text = "Logga träningspass (+$effectiveCalories kcal)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -959,9 +1009,19 @@ fun ActivityAndWorkoutScreen(
                 }
             } else {
                 items(manualWorkouts, key = { "manual_${it.logId.ifBlank { it.id }}" }) { workout ->
+                    val workoutId = workout.logId.ifBlank { workout.id }
                     ManualWorkoutCard(
                         workout = workout,
-                        onDelete = { onDeleteWorkout(workout.logId.ifBlank { workout.id }) }
+                        isDeleting = deletingWorkoutId == workoutId,
+                        onDelete = {
+                            if (deletingWorkoutId == null) {
+                                deletingWorkoutId = workoutId
+                                coroutineScope.launch {
+                                    onDeleteWorkout(workoutId)
+                                    deletingWorkoutId = null
+                                }
+                            }
+                        }
                     )
                 }
 
@@ -1010,6 +1070,7 @@ private fun EnergyBreakdownPill(
 @Composable
 private fun ManualWorkoutCard(
     workout: WorkoutLog,
+    isDeleting: Boolean,
     onDelete: () -> Unit
 ) {
     val type = remember(workout.workoutType) { WorkoutType.fromId(workout.workoutType) }
@@ -1083,13 +1144,18 @@ private fun ManualWorkoutCard(
 
             IconButton(
                 onClick = onDelete,
+                enabled = !isDeleting,
                 modifier = Modifier.size(48.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Radera träningspass",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (isDeleting) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Radera träningspass",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

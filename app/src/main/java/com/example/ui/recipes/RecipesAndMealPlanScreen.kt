@@ -69,6 +69,9 @@ import com.example.data.repository.AiNutritionService
 import com.example.ui.theme.CalorieOver
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroFiber
 import com.example.ui.theme.MacroProtein
@@ -84,16 +87,18 @@ fun RecipesAndMealPlanScreen(
     userProfile: UserProfile?,
     recipes: List<Recipe>,
     aiNutritionService: AiNutritionService,
-    onSaveRecipe: (Recipe) -> Unit,
-    onDeleteRecipe: (String) -> Unit,
-    onLogSingleMeal: (MealItem) -> Unit,
-    onLogFullMealPlan: (AiDailyMealPlan) -> Unit,
+    onSaveRecipe: suspend (Recipe) -> Result<String>,
+    onDeleteRecipe: suspend (String) -> Result<Unit>,
+    onLogSingleMeal: suspend (MealItem) -> Result<String>,
+    onLogFullMealPlan: suspend (AiDailyMealPlan) -> Result<Int>,
     onBack: () -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Mina recept, 1 = AI-kostschema
     var showRecipeBuilder by remember { mutableStateOf(false) }
     var recipeBeingEdited by remember { mutableStateOf<Recipe?>(null) }
     var recipeToLog by remember { mutableStateOf<Recipe?>(null) }
+    var deletingRecipeId by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -167,6 +172,7 @@ fun RecipesAndMealPlanScreen(
             when (selectedTab) {
                 0 -> MyRecipesTab(
                     recipes = recipes,
+                    deletingRecipeId = deletingRecipeId,
                     onCreateNew = {
                         recipeBeingEdited = null
                         showRecipeBuilder = true
@@ -179,7 +185,13 @@ fun RecipesAndMealPlanScreen(
                         recipeToLog = recipe
                     },
                     onDeleteRecipe = { recipeId ->
-                        onDeleteRecipe(recipeId)
+                        if (deletingRecipeId == null) {
+                            deletingRecipeId = recipeId
+                            coroutineScope.launch {
+                                onDeleteRecipe(recipeId)
+                                deletingRecipeId = null
+                            }
+                        }
                     }
                 )
                 1 -> AiMealPlanTab(
@@ -203,9 +215,12 @@ fun RecipesAndMealPlanScreen(
                 recipeBeingEdited = null
             },
             onSaveRecipe = { recipe ->
-                onSaveRecipe(recipe)
-                showRecipeBuilder = false
-                recipeBeingEdited = null
+                val res = onSaveRecipe(recipe)
+                if (res.isSuccess) {
+                    showRecipeBuilder = false
+                    recipeBeingEdited = null
+                }
+                res
             }
         )
     }
@@ -217,8 +232,11 @@ fun RecipesAndMealPlanScreen(
             currentDate = currentDate,
             onDismiss = { recipeToLog = null },
             onConfirm = { mealItem ->
-                onLogSingleMeal(mealItem)
-                recipeToLog = null
+                val res = onLogSingleMeal(mealItem)
+                if (res.isSuccess) {
+                    recipeToLog = null
+                }
+                res
             }
         )
     }
@@ -227,6 +245,7 @@ fun RecipesAndMealPlanScreen(
 @Composable
 private fun MyRecipesTab(
     recipes: List<Recipe>,
+    deletingRecipeId: String?,
     onCreateNew: () -> Unit,
     onEditRecipe: (Recipe) -> Unit,
     onLogRecipe: (Recipe) -> Unit,
@@ -292,11 +311,13 @@ private fun MyRecipesTab(
             }
         } else {
             items(recipes, key = { it.recipeId.ifBlank { it.id } }) { recipe ->
+                val recipeKey = recipe.recipeId.ifBlank { recipe.id }
                 RecipeCard(
                     recipe = recipe,
+                    isDeleting = deletingRecipeId == recipeKey,
                     onLogPortion = { onLogRecipe(recipe) },
                     onEdit = { onEditRecipe(recipe) },
-                    onDelete = { onDeleteRecipe(recipe.recipeId.ifBlank { recipe.id }) }
+                    onDelete = { onDeleteRecipe(recipeKey) }
                 )
             }
         }
@@ -308,6 +329,7 @@ private fun MyRecipesTab(
 @Composable
 private fun RecipeCard(
     recipe: Recipe,
+    isDeleting: Boolean,
     onLogPortion: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -384,13 +406,18 @@ private fun RecipeCard(
                     }
                     IconButton(
                         onClick = onDelete,
+                        enabled = !isDeleting,
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Ta bort ${recipe.name}",
-                            tint = CalorieOver
-                        )
+                        if (isDeleting) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Ta bort ${recipe.name}",
+                                tint = CalorieOver
+                            )
+                        }
                     }
                 }
             }
@@ -455,15 +482,18 @@ private fun LogRecipePortionDialog(
     recipe: Recipe,
     currentDate: String,
     onDismiss: () -> Unit,
-    onConfirm: (MealItem) -> Unit
+    onConfirm: suspend (MealItem) -> Result<String>
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var selectedMealType by remember { mutableStateOf("lunch") }
     var portionsEaten by remember { mutableDoubleStateOf(1.0) }
+    var isSaving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
 
     val previewKcal = (recipe.perServingCalories() * portionsEaten).roundToInt()
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text("Logga ${recipe.name}", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -484,7 +514,7 @@ private fun LogRecipePortionDialog(
                     ).forEach { (key, label) ->
                         FilterChip(
                             selected = selectedMealType == key,
-                            onClick = { selectedMealType = key },
+                            onClick = { if (!isSaving) selectedMealType = key },
                             label = { Text(label, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = EmeraldPrimary,
@@ -506,7 +536,7 @@ private fun LogRecipePortionDialog(
                     listOf(0.5, 1.0, 1.5, 2.0).forEach { qty ->
                         FilterChip(
                             selected = portionsEaten == qty,
-                            onClick = { portionsEaten = qty },
+                            onClick = { if (!isSaving) portionsEaten = qty },
                             label = { Text("${qty.toString().replace('.', ',')} port", maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = EmeraldPrimary,
@@ -515,23 +545,49 @@ private fun LogRecipePortionDialog(
                         )
                     }
                 }
+
+                if (!saveError.isNullOrBlank()) {
+                    Text(
+                        text = saveError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(recipe.toMealItem(currentDate, selectedMealType, portionsEaten))
+                    if (isSaving) return@Button
+                    isSaving = true
+                    saveError = null
+                    coroutineScope.launch {
+                        val res = onConfirm(recipe.toMealItem(currentDate, selectedMealType, portionsEaten))
+                        isSaving = false
+                        if (res.isFailure) {
+                            saveError = res.exceptionOrNull()?.localizedMessage
+                                ?: "Kunde inte logga receptet."
+                        }
+                    }
                 },
+                enabled = !isSaving,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = EmeraldPrimary,
                     contentColor = Color.Black
                 )
             ) {
-                Text("Logga ($previewKcal kcal)", fontWeight = FontWeight.Bold)
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Sparar...", fontWeight = FontWeight.Bold)
+                } else {
+                    Text("Logga ($previewKcal kcal)", fontWeight = FontWeight.Bold)
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
                 Text("Avbryt")
             }
         }

@@ -15,6 +15,7 @@ data class UserProfile(
     val age: Int = 28,
     val heightCm: Int = 178,
     val weightKg: Double = 75.0,
+    val sex: String = "unspecified",          // unspecified, male, female
     val targetWeightKg: Double? = null,
     val activityLevel: String = "moderate", // sedentary, light, moderate, active, very_active
     val goalType: String = "maintain",     // lose_weight, maintain, gain_weight, eat_healthier, build_muscle
@@ -46,6 +47,7 @@ data class UserProfile(
             "age" to age,
             "heightCm" to heightCm,
             "weightKg" to weightKg,
+            "sex" to sex,
             "targetWeightKg" to targetWeightKg,
             "activityLevel" to activityLevel,
             "goalType" to goalType,

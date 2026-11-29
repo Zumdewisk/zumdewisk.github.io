@@ -133,6 +133,22 @@ test("Authenticated user: can update custom macros, targetWeightKg, and addBurne
     })
   );
 
+  // Partial update with valid sex value
+  await assertSucceeds(
+    userRef.update({
+      sex: "female",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Invalid sex value must be rejected
+  await assertFails(
+    userRef.update({
+      sex: "invalid_option",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
   // Out-of-bounds targetWeightKg must be rejected
   await assertFails(
     userRef.update({

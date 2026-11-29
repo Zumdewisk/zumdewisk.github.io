@@ -129,7 +129,7 @@ fun ManualFoodEntryScreen(
     aiNutritionService: AiNutritionService? = null,
     allMeals: List<MealItem> = emptyList(),
     onVoiceMealAnalyzed: ((AiMealAnalysisResult, String) -> Unit)? = null,
-    onSaveMeal: (MealItem) -> Unit,
+    onSaveMeal: suspend (MealItem) -> Result<String>,
     onBack: () -> Unit,
     initialVoiceMode: Boolean = false
 ) {
@@ -148,6 +148,37 @@ fun ManualFoodEntryScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Sök, 1 = Favoriter & Vanliga, 2 = Eget livsmedel
     var selectedMealType by remember { mutableStateOf(initialMealType) }
     var showVoiceLogSheet by remember(initialVoiceMode) { mutableStateOf(initialVoiceMode) }
+
+    var isSavingMeal by remember { mutableStateOf(false) }
+    var saveMealError by remember { mutableStateOf<String?>(null) }
+
+    fun submitMealWithConfirmation(
+        meal: MealItem,
+        cacheLocally: Boolean = true,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (isSavingMeal) return
+        isSavingMeal = true
+        saveMealError = null
+        coroutineScope.launch {
+            try {
+                val res = onSaveMeal(meal)
+                if (res.isSuccess) {
+                    if (cacheLocally) {
+                        try {
+                            AppDatabase.getDatabase(context).foodItemDao().insert(FoodItem.fromMealItem(meal))
+                        } catch (_: Exception) {}
+                    }
+                    onSuccess()
+                } else {
+                    saveMealError = res.exceptionOrNull()?.localizedMessage
+                        ?: "Kunde inte spara måltiden i molnet. Kontrollera internetanslutningen och försök igen."
+                }
+            } finally {
+                isSavingMeal = false
+            }
+        }
+    }
 
     // Search and filter state
     var searchQuery by remember { mutableStateOf("") }
@@ -662,13 +693,34 @@ fun ManualFoodEntryScreen(
                 }
             } else if (selectedTab == 1) {
                 // Favoriter, Vanligaste (Topp 15) & Senast loggade
+                if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
+                    item(key = "fav_save_error") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = saveMealError!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
                 favoritesAndRecentItems(
                     favoriteFoods = favoriteFoods,
                     frequentMeals = frequentMeals,
                     recentMeals = recentMeals,
                     selectedMealType = selectedMealType,
                     currentDate = currentDate,
-                    onConfigureFood = { foodForPortionConfig = it },
+                    isSaving = isSavingMeal,
+                    onConfigureFood = {
+                        saveMealError = null
+                        foodForPortionConfig = it
+                    },
                     onQuickLogFood = { food ->
                         val ing = food.toIngredient(food.standardPortionGrams.coerceAtLeast(1))
                         val meal = MealItem(
@@ -685,12 +737,7 @@ fun ManualFoodEntryScreen(
                             itemsJson = FoodIngredient.serializeList(listOf(ing)),
                             aiAnalyzed = false
                         )
-                        coroutineScope.launch {
-                            try {
-                                AppDatabase.getDatabase(context).foodItemDao().insert(FoodItem.fromMealItem(meal))
-                            } catch (_: Exception) {}
-                        }
-                        onSaveMeal(meal)
+                        submitMealWithConfirmation(meal, cacheLocally = true)
                     },
                     onToggleFavoriteFood = { food ->
                         FavoritesManager.toggleFavoriteFood(context, food)
@@ -703,14 +750,10 @@ fun ManualFoodEntryScreen(
                             mealType = selectedMealType,
                             createdAt = null
                         )
-                        coroutineScope.launch {
-                            try {
-                                AppDatabase.getDatabase(context).foodItemDao().insert(FoodItem.fromMealItem(cloned))
-                            } catch (_: Exception) {}
-                        }
-                        onSaveMeal(cloned)
+                        submitMealWithConfirmation(cloned, cacheLocally = true)
                     },
                     onConfigureMeal = { sourceMeal ->
+                        saveMealError = null
                         foodForPortionConfig = FavoritesManager.mealToFoodEntry(sourceMeal)
                     },
                     onToggleFavoriteMeal = { sourceMeal ->
@@ -719,29 +762,48 @@ fun ManualFoodEntryScreen(
                 )
             } else {
                 // Custom food tab (inside the same unified LazyColumn for full-page scrolling)
+                if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
+                    item(key = "custom_save_error") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = saveMealError!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
                 customFoodEntryItems(
                     currentDate = currentDate,
                     selectedMealType = selectedMealType,
                     customName = customName,
-                    onCustomNameChange = { customName = it },
+                    onCustomNameChange = { customName = it; saveMealError = null },
                     customBrand = customBrand,
                     onCustomBrandChange = { customBrand = it },
                     customKcal = customKcal,
-                    onCustomKcalChange = { customKcal = it },
+                    onCustomKcalChange = { customKcal = it; saveMealError = null },
                     customProtein = customProtein,
                     onCustomProteinChange = { customProtein = it },
                     customCarbs = customCarbs,
                     onCustomCarbsChange = { customCarbs = it },
                     customFat = customFat,
                     onCustomFatChange = { customFat = it },
+                    isSaving = isSavingMeal,
                     onSaveMeal = { meal ->
-                        // Save to Firestore and Room
-                        coroutineScope.launch {
-                            try {
-                                AppDatabase.getDatabase(context).foodItemDao().insert(FoodItem.fromMealItem(meal))
-                            } catch (_: Exception) {}
+                        submitMealWithConfirmation(meal, cacheLocally = true) {
+                            customName = ""
+                            customBrand = ""
+                            customKcal = ""
+                            customProtein = ""
+                            customCarbs = ""
+                            customFat = ""
                         }
-                        onSaveMeal(meal)
                     }
                 )
             }
@@ -759,8 +821,8 @@ fun ManualFoodEntryScreen(
             initialMealType = selectedMealType,
             onDismiss = { showVoiceLogSheet = false },
             onMealAnalyzed = { analysis, chosenMealType ->
-                showVoiceLogSheet = false
                 if (onVoiceMealAnalyzed != null) {
+                    showVoiceLogSheet = false
                     onVoiceMealAnalyzed(analysis, chosenMealType)
                 } else {
                     val meal = MealItem(
@@ -777,7 +839,9 @@ fun ManualFoodEntryScreen(
                         itemsJson = FoodIngredient.serializeList(analysis.items),
                         aiAnalyzed = true
                     )
-                    onSaveMeal(meal)
+                    submitMealWithConfirmation(meal, cacheLocally = false) {
+                        showVoiceLogSheet = false
+                    }
                 }
             }
         )
@@ -789,15 +853,18 @@ fun ManualFoodEntryScreen(
             food = foodForPortionConfig!!,
             selectedMealType = selectedMealType,
             currentDate = currentDate,
-            onDismiss = { foodForPortionConfig = null },
-            onConfirmSave = { meal ->
-                coroutineScope.launch {
-                    try {
-                        AppDatabase.getDatabase(context).foodItemDao().insert(FoodItem.fromMealItem(meal))
-                    } catch (_: Exception) {}
+            isSaving = isSavingMeal,
+            saveError = saveMealError,
+            onDismiss = {
+                if (!isSavingMeal) {
+                    saveMealError = null
+                    foodForPortionConfig = null
                 }
-                foodForPortionConfig = null
-                onSaveMeal(meal)
+            },
+            onConfirmSave = { meal ->
+                submitMealWithConfirmation(meal, cacheLocally = true) {
+                    foodForPortionConfig = null
+                }
             }
         )
     }
@@ -986,6 +1053,8 @@ private fun PortionQuantityConfigSheet(
     food: SwedishFoodEntry,
     selectedMealType: String,
     currentDate: String,
+    isSaving: Boolean,
+    saveError: String?,
     onDismiss: () -> Unit,
     onConfirmSave: (MealItem) -> Unit
 ) {
@@ -1439,11 +1508,29 @@ private fun PortionQuantityConfigSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (!saveError.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = saveError,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             // Confirm & Save Button
             Button(
                 onClick = {
+                    if (isSaving) return@Button
                     val unitLabel = when (unitMode) {
                         0 -> "$portionMultiplierStr portion ($effectiveGrams g)"
                         1 -> "$weightAmountStr ${weightUnit.shortLabel}"
@@ -1467,6 +1554,7 @@ private fun PortionQuantityConfigSheet(
                     )
                     onConfirmSave(meal)
                 },
+                enabled = !isSaving,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
@@ -1477,13 +1565,27 @@ private fun PortionQuantityConfigSheet(
                     contentColor = Color.Black
                 )
             ) {
-                Icon(Icons.Default.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Logga i dagboken (${currentIngredient.calories} kcal)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.5.dp,
+                        color = Color.Black
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Sparar i dagboken...",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                } else {
+                    Icon(Icons.Default.Check, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Logga i dagboken (${currentIngredient.calories} kcal)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -1572,6 +1674,7 @@ private fun LazyListScope.customFoodEntryItems(
     onCustomCarbsChange: (String) -> Unit,
     customFat: String,
     onCustomFatChange: (String) -> Unit,
+    isSaving: Boolean,
     onSaveMeal: (MealItem) -> Unit
 ) {
     item(key = "custom_food_name") {
@@ -1650,7 +1753,7 @@ private fun LazyListScope.customFoodEntryItems(
 
         Button(
             onClick = {
-                if (customName.isNotBlank()) {
+                if (customName.isNotBlank() && !isSaving) {
                     val kcal = customKcal.replace(',', '.').toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: customKcal.toIntOrNull() ?: 0
                     val p = customProtein.replace(',', '.').toDoubleOrNull() ?: 0.0
                     val c = customCarbs.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -1683,17 +1786,28 @@ private fun LazyListScope.customFoodEntryItems(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(52.dp)
+                .testTag("custom_food_save_button"),
             shape = RoundedCornerShape(26.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = EmeraldPrimary,
                 contentColor = Color.Black
             ),
-            enabled = customName.isNotBlank() && customKcal.isNotBlank()
+            enabled = customName.isNotBlank() && customKcal.isNotBlank() && !isSaving
         ) {
-            Icon(Icons.Default.Check, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Spara i matdagboken", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            if (isSaving) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.5.dp,
+                    color = Color.Black
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Sparar...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            } else {
+                Icon(Icons.Default.Check, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Spara i matdagboken", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
     }
 }
@@ -1710,6 +1824,7 @@ private fun LazyListScope.favoritesAndRecentItems(
     recentMeals: List<MealItem>,
     selectedMealType: String,
     currentDate: String,
+    isSaving: Boolean,
     onConfigureFood: (SwedishFoodEntry) -> Unit,
     onQuickLogFood: (SwedishFoodEntry) -> Unit,
     onToggleFavoriteFood: (SwedishFoodEntry) -> Unit,
@@ -1802,6 +1917,7 @@ private fun LazyListScope.favoritesAndRecentItems(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = { onQuickLogFood(food) },
+                        enabled = !isSaving,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
@@ -1873,6 +1989,7 @@ private fun LazyListScope.favoritesAndRecentItems(
                 subtitle = "${meal.calories} kcal • P ${formatMacroDecimal(meal.protein)}g • K ${formatMacroDecimal(meal.carbs)}g • F ${formatMacroDecimal(meal.fat)}g",
                 badgeText = "${summary.count}x",
                 isFavorite = isFav,
+                isSaving = isSaving,
                 quickLogTag = "quick_log_frequent_$idx",
                 onToggleFavorite = { onToggleFavoriteMeal(meal) },
                 onCardClick = { onConfigureMeal(meal) },
@@ -1917,6 +2034,7 @@ private fun LazyListScope.favoritesAndRecentItems(
                 subtitle = "${meal.date} • ${meal.calories} kcal • P ${formatMacroDecimal(meal.protein)}g • K ${formatMacroDecimal(meal.carbs)}g",
                 badgeText = null,
                 isFavorite = isFav,
+                isSaving = isSaving,
                 quickLogTag = "quick_log_recent_$idx",
                 onToggleFavorite = { onToggleFavoriteMeal(meal) },
                 onCardClick = { onConfigureMeal(meal) },
@@ -1932,6 +2050,7 @@ private fun FrequentOrRecentMealCard(
     subtitle: String,
     badgeText: String?,
     isFavorite: Boolean,
+    isSaving: Boolean = false,
     quickLogTag: String,
     onToggleFavorite: () -> Unit,
     onCardClick: () -> Unit,
@@ -2002,6 +2121,7 @@ private fun FrequentOrRecentMealCard(
 
             OutlinedButton(
                 onClick = onQuickLog,
+                enabled = !isSaving,
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.7f)),

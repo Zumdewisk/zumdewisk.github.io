@@ -48,6 +48,7 @@ service cloud.firestore {
              (!('age' in data) || (data.age is int && data.age >= 10 && data.age <= 120)) &&
              (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 50 && data.heightCm <= 260)) &&
              (!('weightKg' in data) || isValidWeight(data.weightKg)) &&
+             (!('sex' in data) || (data.sex is string && data.sex in ['male', 'female', 'unspecified'])) &&
              (!('targetWeightKg' in data) || isValidWeight(data.targetWeightKg)) &&
              (!('activityLevel' in data) || (data.activityLevel is string && data.activityLevel in ['sedentary', 'light', 'moderate', 'active', 'very_active'])) &&
              (!('goalType' in data) || (data.goalType is string && data.goalType in ['lose_weight', 'maintain', 'gain_weight', 'eat_healthier', 'build_muscle'])) &&
@@ -162,7 +163,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidUserProfile(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'email', 'displayName', 'age', 'heightCm', 'weightKg', 'targetWeightKg',
+                         'email', 'displayName', 'age', 'heightCm', 'weightKg', 'sex', 'targetWeightKg',
                          'activityLevel', 'goalType', 'targetCalories', 'targetProteinG',
                          'targetCarbsG', 'targetFatG', 'targetWaterMl',
                          'customMacrosEnabled', 'addBurnedCaloriesToGoal',

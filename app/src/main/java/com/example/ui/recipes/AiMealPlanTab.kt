@@ -88,13 +88,15 @@ fun AiMealPlanTab(
     effectiveCalorieGoal: Int,
     userProfile: UserProfile?,
     aiNutritionService: AiNutritionService,
-    onLogFullMealPlan: (AiDailyMealPlan) -> Unit,
-    onLogSingleMeal: (MealItem) -> Unit
+    onLogFullMealPlan: suspend (AiDailyMealPlan) -> Result<Int>,
+    onLogSingleMeal: suspend (MealItem) -> Result<String>
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val isMinor = (userProfile?.age ?: 28) < 18
+    val minAllowedCalories = if (isMinor) 1400 else 1000
 
-    var caloriesInput by remember(effectiveCalorieGoal) {
-        mutableStateOf(effectiveCalorieGoal.coerceIn(1000, 6000).toString())
+    var caloriesInput by remember(effectiveCalorieGoal, minAllowedCalories) {
+        mutableStateOf(effectiveCalorieGoal.coerceIn(minAllowedCalories, 6000).toString())
     }
     var mealsPerDay by remember { mutableIntStateOf(4) }
     var selectedPreferences by remember { mutableStateOf(setOf("Högprotein")) }
@@ -103,7 +105,9 @@ fun AiMealPlanTab(
     var isGenerating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var generatedPlan by remember { mutableStateOf<AiDailyMealPlan?>(null) }
+    var isLoggingFullPlan by remember { mutableStateOf(false) }
     var fullPlanLogged by remember { mutableStateOf(false) }
+    var planLogError by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier
@@ -163,6 +167,14 @@ fun AiMealPlanTab(
                             .fillMaxWidth()
                             .testTag("meal_plan_calories_input")
                     )
+
+                    if (isMinor) {
+                        Text(
+                            text = "Eftersom du är under 18 år rekommenderas minst $minAllowedCalories kcal/dag med fokus på näringsrik tillväxt utan kaloriunderskott.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
 
                     Column {
                         Text(
@@ -230,13 +242,14 @@ fun AiMealPlanTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    val parsedCalories = caloriesInput.toIntOrNull()?.coerceIn(1000, 6000)
+                    val parsedCalories = caloriesInput.toIntOrNull()?.coerceIn(minAllowedCalories, 6000)
                     Button(
                         onClick = {
                             if (parsedCalories != null && !isGenerating) {
                                 isGenerating = true
                                 errorMessage = null
                                 fullPlanLogged = false
+                                planLogError = null
                                 coroutineScope.launch {
                                     val result = aiNutritionService.generateDailyMealPlan(
                                         dailyCalories = parsedCalories,
@@ -355,14 +368,33 @@ fun AiMealPlanTab(
                             MacroMiniStat("Fett", "${formatMacroDecimal(plan.totalFatG)}g", MacroFat)
                         }
 
+                        if (!planLogError.isNullOrBlank()) {
+                            Text(
+                                text = planLogError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
                         Button(
                             onClick = {
-                                if (!fullPlanLogged) {
-                                    fullPlanLogged = true
-                                    onLogFullMealPlan(plan)
+                                if (!fullPlanLogged && !isLoggingFullPlan) {
+                                    isLoggingFullPlan = true
+                                    planLogError = null
+                                    coroutineScope.launch {
+                                        val res = onLogFullMealPlan(plan)
+                                        isLoggingFullPlan = false
+                                        if (res.isSuccess) {
+                                            fullPlanLogged = true
+                                        } else {
+                                            planLogError = res.exceptionOrNull()?.localizedMessage
+                                                ?: "Kunde inte logga dagsschemat. Försök igen."
+                                        }
+                                    }
                                 }
                             },
-                            enabled = !fullPlanLogged,
+                            enabled = !fullPlanLogged && !isLoggingFullPlan,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp)
@@ -373,19 +405,29 @@ fun AiMealPlanTab(
                                 contentColor = Color.Black
                             )
                         ) {
-                            Icon(
-                                imageVector = if (fullPlanLogged) Icons.Default.Check else Icons.Default.Add,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (fullPlanLogged) {
-                                    "Dagsschemat loggat!"
-                                } else {
-                                    "Logga hela dagsschemat (${plan.meals.size} måltider)"
-                                },
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (isLoggingFullPlan) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.Black
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Loggar dagsschema...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(
+                                    imageVector = if (fullPlanLogged) Icons.Default.Check else Icons.Default.Add,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (fullPlanLogged) {
+                                        "Dagsschemat loggat!"
+                                    } else {
+                                        "Logga hela dagsschemat (${plan.meals.size} måltider)"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -439,9 +481,12 @@ fun AiMealPlanTab(
 @Composable
 private fun PlannedMealCard(
     meal: PlannedMeal,
-    onLogSingleMeal: () -> Unit
+    onLogSingleMeal: suspend () -> Result<String>
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var isLogging by remember(meal) { mutableStateOf(false) }
     var loggedIndividually by remember(meal) { mutableStateOf(false) }
+    var logError by remember(meal) { mutableStateOf<String?>(null) }
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -520,30 +565,55 @@ private fun PlannedMealCard(
                 }
             }
 
+            if (!logError.isNullOrBlank()) {
+                Text(
+                    text = logError!!,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             OutlinedButton(
                 onClick = {
-                    if (!loggedIndividually) {
-                        loggedIndividually = true
-                        onLogSingleMeal()
+                    if (!loggedIndividually && !isLogging) {
+                        isLogging = true
+                        logError = null
+                        coroutineScope.launch {
+                            val res = onLogSingleMeal()
+                            isLogging = false
+                            if (res.isSuccess) {
+                                loggedIndividually = true
+                            } else {
+                                logError = res.exceptionOrNull()?.localizedMessage
+                                    ?: "Kunde inte logga måltiden."
+                            }
+                        }
                     }
                 },
-                enabled = !loggedIndividually,
+                enabled = !loggedIndividually && !isLogging,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(
-                    imageVector = if (loggedIndividually) Icons.Default.Check else Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (loggedIndividually) "Måltid loggad" else "Logga bara denna måltid",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
+                if (isLogging) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Sparar...", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                } else {
+                    Icon(
+                        imageVector = if (loggedIndividually) Icons.Default.Check else Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (loggedIndividually) "Måltid loggad" else "Logga bara denna måltid",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
     }

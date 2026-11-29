@@ -73,6 +73,7 @@ import com.example.data.model.WorkoutLog
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
 import com.example.data.repository.NutritionRepository
+import com.example.data.repository.StorageRepository
 import com.example.health.HealthConnectAvailability
 import com.example.health.HealthConnectDailyData
 import com.example.health.HealthConnectManager
@@ -121,6 +122,7 @@ fun AppNavigation(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val repository = remember(currentUserId) { NutritionRepository(context) }
+    val storageRepository = remember(context) { StorageRepository(context.applicationContext) }
     val effectiveAiNutritionService = aiNutritionService ?: remember {
         AiNutritionService()
     }
@@ -382,8 +384,12 @@ fun AppNavigation(
             }
             ReminderPayloadParser.ACTION_QUICK_ADD_WATER -> {
                 currentScreen = Screen.Dashboard
-                repository.logWater(250, today.format(dateFormatter))
-                snackbarHostState.showSnackbar("+250 ml vatten loggat från påminnelse!")
+                val res = repository.logWater(250, today.format(dateFormatter))
+                if (res.isSuccess) {
+                    snackbarHostState.showSnackbar("+250 ml vatten loggat från påminnelse!")
+                } else {
+                    snackbarHostState.showSnackbar("Kunde inte logga vatten: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
+                }
             }
             ReminderPayloadParser.ACTION_OPEN_WATER,
             ReminderPayloadParser.ACTION_OPEN_DASHBOARD -> {
@@ -412,6 +418,11 @@ fun AppNavigation(
             }
             when (currentScreen) {
                 Screen.AnalysisReview -> {
+                    val orphanImage = pendingMealImageUrl.ifBlank { AiNutritionService.lastImageUrl }
+                    if (orphanImage.isNotBlank()) {
+                        coroutineScope.launch { storageRepository.deleteMealImage(orphanImage) }
+                    }
+                    pendingMealImageUrl = ""
                     pendingAnalysisResult = null
                     AiNutritionService.lastAnalysisResult = null
                     AiNutritionService.lastImageUrl = ""
@@ -655,16 +666,24 @@ fun AppNavigation(
                         waterMl = currentWaterMl,
                         onAddWater = { ml ->
                             coroutineScope.launch {
-                                repository.logWater(ml, selectedDateStr)
-                                snackbarHostState.showSnackbar("+$ml ml vatten registrerat!")
+                                val res = repository.logWater(ml, selectedDateStr)
+                                if (res.isSuccess) {
+                                    snackbarHostState.showSnackbar("+$ml ml vatten registrerat!")
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte logga vatten: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
+                                }
                             }
                         },
                         onUndoWater = { ml ->
                             coroutineScope.launch {
                                 val res = repository.reduceWater(ml, selectedDateStr)
-                                val removed = res.getOrDefault(0)
-                                if (removed > 0) {
-                                    snackbarHostState.showSnackbar("-$removed ml vatten borttaget")
+                                if (res.isSuccess) {
+                                    val removed = res.getOrDefault(0)
+                                    if (removed > 0) {
+                                        snackbarHostState.showSnackbar("-$removed ml vatten borttaget")
+                                    }
+                                } else {
+                                    snackbarHostState.showSnackbar("Kunde inte ändra vatten: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                                 }
                             }
                         },
@@ -716,33 +735,51 @@ fun AppNavigation(
                             currentScreen = Screen.ManualEntry
                         },
                         onDeleteMeal = { mealId ->
-                            coroutineScope.launch {
-                                repository.deleteMeal(mealId)
+                            val targetMeal = allMeals.firstOrNull { it.id == mealId || it.mealId == mealId }
+                            val res = repository.deleteMeal(mealId)
+                            if (res.isSuccess) {
+                                val imageToCheck = targetMeal?.imageUrl.orEmpty()
+                                if (imageToCheck.isNotBlank()) {
+                                    val sharedByOther = allMeals.any {
+                                        it.id != targetMeal?.id && it.mealId != targetMeal?.mealId && it.imageUrl == imageToCheck
+                                    }
+                                    if (!sharedByOther) {
+                                        storageRepository.deleteMealImage(imageToCheck)
+                                    }
+                                }
                                 snackbarHostState.showSnackbar("Måltid raderades")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte radera måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onCopyMeal = { meal, targetDate ->
-                            coroutineScope.launch {
-                                val copied = meal.copy(
-                                    mealId = "",
-                                    date = targetDate
-                                )
-                                val res = repository.addMeal(copied)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                    snackbarHostState.showSnackbar("Måltid kopierades till $targetDate")
-                                }
+                            val copied = meal.copy(
+                                id = "",
+                                mealId = "",
+                                date = targetDate,
+                                createdAt = null,
+                                updatedAt = null
+                            )
+                            val res = repository.addMeal(copied)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
+                                snackbarHostState.showSnackbar("Måltid kopierades till $targetDate")
+                                Result.success(Unit)
+                            } else {
+                                val err = res.exceptionOrNull()
+                                snackbarHostState.showSnackbar("Kunde inte kopiera måltid: ${err?.localizedMessage ?: "Okänt fel"}")
+                                Result.failure(err ?: IllegalStateException("Kunde inte kopiera måltid"))
                             }
                         },
                         onUpdateMeal = { updatedMeal ->
-                            coroutineScope.launch {
-                                val res = repository.updateMeal(updatedMeal)
-                                if (res.isSuccess) {
-                                    snackbarHostState.showSnackbar("Måltid uppdaterad (${updatedMeal.calories} kcal)")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte uppdatera måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                            val res = repository.updateMeal(updatedMeal)
+                            if (res.isSuccess) {
+                                snackbarHostState.showSnackbar("Måltid uppdaterad (${updatedMeal.calories} kcal)")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte uppdatera måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         aiNutritionService = effectiveAiNutritionService,
                         learnedCorrections = aiCorrections,
@@ -769,24 +806,23 @@ fun AppNavigation(
                         allMeals = allMeals,
                         previousDateStr = previousDateStr,
                         onCopyMealsBatch = { mealsToCopy, targetDate, label ->
-                            coroutineScope.launch {
-                                val copies = mealsToCopy.map {
-                                    it.copy(
-                                        id = "",
-                                        mealId = "",
-                                        date = targetDate,
-                                        createdAt = null,
-                                        updatedAt = null
-                                    )
-                                }
-                                val res = repository.addMealsBatch(copies)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                    snackbarHostState.showSnackbar("$label (${copies.size} st) kopierades!")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte kopiera måltider: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                            val copies = mealsToCopy.map {
+                                it.copy(
+                                    id = "",
+                                    mealId = "",
+                                    date = targetDate,
+                                    createdAt = null,
+                                    updatedAt = null
+                                )
                             }
+                            val res = repository.addMealsBatch(copies)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
+                                snackbarHostState.showSnackbar("$label (${copies.size} st) kopierades!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte kopiera måltider: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
+                            }
+                            res
                         },
                         onVoiceMealAnalyzed = { analysis, chosenMealType ->
                             mealEntryOriginScreen = Screen.Diary
@@ -816,34 +852,39 @@ fun AppNavigation(
                         userProfile = userProfile,
                         weightLogs = weightLogs,
                         onLogWeight = { weight, date, note ->
-                            coroutineScope.launch {
-                                repository.logWeight(weight, date, note)
+                            val res = repository.logWeight(weight, date, note)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Vikt $weight kg sparad!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara vikt: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onDeleteLog = { logId ->
-                            coroutineScope.launch {
-                                repository.deleteWeightLog(logId)
+                            val res = repository.deleteWeightLog(logId)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Viktlogg raderades")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte radera viktlogg: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onBack = {
                             currentScreen = Screen.Activity
                         },
                         onSaveTargetWeight = { newTargetWeight ->
-                            coroutineScope.launch {
-                                val res = repository.updateTargetWeight(newTargetWeight)
-                                if (res.isSuccess) {
-                                    val msg = if (newTargetWeight != null) {
-                                        "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
-                                    } else {
-                                        "Målvikt rensad"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
+                            val res = repository.updateTargetWeight(newTargetWeight)
+                            if (res.isSuccess) {
+                                val msg = if (newTargetWeight != null) {
+                                    "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
                                 } else {
-                                    snackbarHostState.showSnackbar("Kunde inte spara målvikt")
+                                    "Målvikt rensad"
                                 }
+                                snackbarHostState.showSnackbar(msg)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara målvikt: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         }
                     )
                 }
@@ -873,95 +914,101 @@ fun AppNavigation(
                             refreshHealthConnectData(selectedDateObj)
                         },
                         onLogWorkout = { workoutType, title, durationMinutes, caloriesBurned, notes, syncToHc ->
-                            coroutineScope.launch {
-                                val clientRecordId = java.util.UUID.randomUUID().toString()
-                                var synced = false
-                                if (syncToHc && hasHcWritePermission) {
-                                    val hcRes = healthConnectManager.writeWorkoutSession(
-                                        clientRecordId = clientRecordId,
-                                        workoutType = workoutType,
-                                        title = title,
-                                        durationMinutes = durationMinutes,
-                                        caloriesBurned = caloriesBurned,
-                                        date = selectedDateObj,
-                                        notes = notes
-                                    )
-                                    synced = hcRes.isSuccess
-                                }
-
-                                val workout = WorkoutLog(
-                                    logId = "workout_$clientRecordId",
-                                    date = selectedDateStr,
-                                    workoutType = workoutType.id,
+                            val clientRecordId = java.util.UUID.randomUUID().toString()
+                            var synced = false
+                            if (syncToHc && hasHcWritePermission) {
+                                val hcRes = healthConnectManager.writeWorkoutSession(
+                                    clientRecordId = clientRecordId,
+                                    workoutType = workoutType,
                                     title = title,
                                     durationMinutes = durationMinutes,
                                     caloriesBurned = caloriesBurned,
-                                    notes = notes,
-                                    syncedToHealthConnect = synced
+                                    date = selectedDateObj,
+                                    notes = notes
                                 )
-                                val repoRes = repository.addWorkoutLog(workout)
-                                if (repoRes.isSuccess) {
-                                    if (synced) refreshHealthConnectData(selectedDateObj)
-                                    val includeBurned = userProfile?.addBurnedCaloriesToGoal ?: true
-                                    val msg = if (includeBurned) {
-                                        "Träningspass sparat (+$caloriesBurned kcal till dagens mål)!"
-                                    } else {
-                                        "Träningspass sparat ($caloriesBurned kcal förbrända • fast dagsmål aktivt)!"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte spara träningspass: ${repoRes.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                                synced = hcRes.isSuccess
                             }
+
+                            val workout = WorkoutLog(
+                                logId = "workout_$clientRecordId",
+                                date = selectedDateStr,
+                                workoutType = workoutType.id,
+                                title = title,
+                                durationMinutes = durationMinutes,
+                                caloriesBurned = caloriesBurned,
+                                notes = notes,
+                                syncedToHealthConnect = synced
+                            )
+                            val repoRes = repository.addWorkoutLog(workout)
+                            if (repoRes.isSuccess) {
+                                if (synced) refreshHealthConnectData(selectedDateObj)
+                                val includeBurned = userProfile?.addBurnedCaloriesToGoal ?: true
+                                val msg = if (includeBurned) {
+                                    "Träningspass sparat (+$caloriesBurned kcal till dagens mål)!"
+                                } else {
+                                    "Träningspass sparat ($caloriesBurned kcal förbrända • fast dagsmål aktivt)!"
+                                }
+                                snackbarHostState.showSnackbar(msg)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara träningspass: ${repoRes.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
+                            }
+                            repoRes
                         },
                         onDeleteWorkout = { logId ->
-                            coroutineScope.launch {
-                                repository.deleteWorkoutLog(logId)
+                            val res = repository.deleteWorkoutLog(logId)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Träningspass raderades")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte radera träningspass: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         weightLogs = weightLogs,
                         onLogWeight = { weight, date, note ->
-                            coroutineScope.launch {
-                                repository.logWeight(weight, date, note)
+                            val res = repository.logWeight(weight, date, note)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Vikt $weight kg sparad!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara vikt: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onDeleteWeightLog = { logId ->
-                            coroutineScope.launch {
-                                repository.deleteWeightLog(logId)
+                            val res = repository.deleteWeightLog(logId)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Viktlogg raderades")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte radera viktlogg: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onToggleAddBurnedCalories = { enabled ->
-                            coroutineScope.launch {
-                                val res = repository.updateAddBurnedCaloriesToGoal(enabled)
-                                if (res.isSuccess) {
-                                    val msg = if (enabled) {
-                                        "Träningskalorier läggs nu till i dagsmålet"
-                                    } else {
-                                        "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
+                            val res = repository.updateAddBurnedCaloriesToGoal(enabled)
+                            if (res.isSuccess) {
+                                val msg = if (enabled) {
+                                    "Träningskalorier läggs nu till i dagsmålet"
                                 } else {
-                                    snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel")
+                                    "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
                                 }
+                                snackbarHostState.showSnackbar(msg)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onSaveTargetWeight = { newTargetWeight ->
-                            coroutineScope.launch {
-                                val res = repository.updateTargetWeight(newTargetWeight)
-                                if (res.isSuccess) {
-                                    val msg = if (newTargetWeight != null) {
-                                        "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
-                                    } else {
-                                        "Målvikt rensad"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
+                            val res = repository.updateTargetWeight(newTargetWeight)
+                            if (res.isSuccess) {
+                                val msg = if (newTargetWeight != null) {
+                                    "Målvikt ${com.example.ui.util.formatWeightKg(newTargetWeight)} kg sparad!"
                                 } else {
-                                    snackbarHostState.showSnackbar("Kunde inte spara målvikt")
+                                    "Målvikt rensad"
                                 }
+                                snackbarHostState.showSnackbar(msg)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara målvikt: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         }
                     )
                 }
@@ -975,48 +1022,44 @@ fun AppNavigation(
                         recipes = recipes,
                         aiNutritionService = effectiveAiNutritionService,
                         onSaveRecipe = { recipe ->
-                            coroutineScope.launch {
-                                val res = repository.saveRecipe(recipe)
-                                if (res.isSuccess) {
-                                    snackbarHostState.showSnackbar("Recept '${recipe.name}' sparat!")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte spara recept: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                            val res = repository.saveRecipe(recipe)
+                            if (res.isSuccess) {
+                                snackbarHostState.showSnackbar("Recept '${recipe.name}' sparat!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara recept: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onDeleteRecipe = { recipeId ->
-                            coroutineScope.launch {
-                                val res = repository.deleteRecipe(recipeId)
-                                if (res.isSuccess) {
-                                    snackbarHostState.showSnackbar("Recept raderades")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte radera recept")
-                                }
+                            val res = repository.deleteRecipe(recipeId)
+                            if (res.isSuccess) {
+                                snackbarHostState.showSnackbar("Recept raderades")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte radera recept: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onLogSingleMeal = { meal ->
-                            coroutineScope.launch {
-                                val res = repository.addMeal(meal)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                    snackbarHostState.showSnackbar("'${meal.name}' loggad i dagboken!")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                            val res = repository.addMeal(meal)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
+                                snackbarHostState.showSnackbar("'${meal.name}' loggad i dagboken!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onLogFullMealPlan = { plan ->
-                            coroutineScope.launch {
-                                val mealsToLog = plan.toMealItems(selectedDateStr)
-                                val res = repository.addMealsBatch(mealsToLog)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                    snackbarHostState.showSnackbar("Hela dagsschemat (${mealsToLog.size} måltider) loggades!")
-                                    currentScreen = Screen.Dashboard
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte logga kostschemat: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
-                                }
+                            val mealsToLog = plan.toMealItems(selectedDateStr)
+                            val res = repository.addMealsBatch(mealsToLog)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
+                                snackbarHostState.showSnackbar("Hela dagsschemat (${mealsToLog.size} måltider) loggades!")
+                                currentScreen = Screen.Dashboard
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte logga kostschemat: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onBack = {
                             currentScreen = Screen.Dashboard
@@ -1028,10 +1071,13 @@ fun AppNavigation(
                     ProfileScreen(
                         currentProfile = userProfile,
                         onSaveProfile = { updated ->
-                            coroutineScope.launch {
-                                repository.saveUserProfile(updated)
+                            val res = repository.saveUserProfile(updated)
+                            if (res.isSuccess) {
                                 snackbarHostState.showSnackbar("Profil sparad och dagsmål uppdaterade!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara profil: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onSignOut = {
                             val credManager = CredentialManager.create(context)
@@ -1053,33 +1099,32 @@ fun AppNavigation(
                         notificationSettings = effectiveNotificationSettings,
                         fcmToken = fcmToken,
                         onSaveNotificationSettings = { updatedSettings ->
-                            coroutineScope.launch {
-                                val enriched = updatedSettings.copy(
-                                    userId = currentUserId,
-                                    fcmToken = fcmToken.ifBlank { updatedSettings.fcmToken },
-                                    timezoneOffsetMinutes = java.util.TimeZone.getDefault()
-                                        .getOffset(System.currentTimeMillis()) / 60_000
-                                )
-                                FcmReminderManager.cacheSettings(context, enriched)
-                                FcmReminderManager.syncWorkManager(
-                                    context,
-                                    enriched.mealRemindersEnabled || enriched.waterRemindersEnabled
-                                )
-                                val saveRes = repository.saveNotificationSettings(enriched)
-                                val syncedToken = FcmReminderManager.syncFcmRegistrationAndTopics(
-                                    context = context,
-                                    settings = enriched,
-                                    repository = repository
-                                )
-                                if (syncedToken.isNotBlank()) {
-                                    fcmToken = syncedToken
-                                }
-                                if (saveRes.isSuccess) {
-                                    snackbarHostState.showSnackbar("Påminnelseinställningar sparade!")
-                                } else {
-                                    snackbarHostState.showSnackbar("Kunde inte spara i molnet – sparat lokalt")
-                                }
+                            val enriched = updatedSettings.copy(
+                                userId = currentUserId,
+                                fcmToken = fcmToken.ifBlank { updatedSettings.fcmToken },
+                                timezoneOffsetMinutes = java.util.TimeZone.getDefault()
+                                    .getOffset(System.currentTimeMillis()) / 60_000
+                            )
+                            FcmReminderManager.cacheSettings(context, enriched)
+                            FcmReminderManager.syncWorkManager(
+                                context,
+                                enriched.mealRemindersEnabled || enriched.waterRemindersEnabled
+                            )
+                            val saveRes = repository.saveNotificationSettings(enriched)
+                            val syncedToken = FcmReminderManager.syncFcmRegistrationAndTopics(
+                                context = context,
+                                settings = enriched,
+                                repository = repository
+                            )
+                            if (syncedToken.isNotBlank()) {
+                                fcmToken = syncedToken
                             }
+                            if (saveRes.isSuccess) {
+                                snackbarHostState.showSnackbar("Påminnelseinställningar sparade!")
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara i molnet – sparat lokalt")
+                            }
+                            saveRes
                         },
                         onSendTestMealReminder = {
                             ReminderNotificationHelper.showMealSlotReminder(context, MealReminderSlot.LUNCH)
@@ -1098,19 +1143,18 @@ fun AppNavigation(
                             }
                         },
                         onToggleAddBurnedCalories = { enabled ->
-                            coroutineScope.launch {
-                                val res = repository.updateAddBurnedCaloriesToGoal(enabled)
-                                if (res.isSuccess) {
-                                    val msg = if (enabled) {
-                                        "Träningskalorier läggs nu till i dagsmålet"
-                                    } else {
-                                        "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
+                            val res = repository.updateAddBurnedCaloriesToGoal(enabled)
+                            if (res.isSuccess) {
+                                val msg = if (enabled) {
+                                    "Träningskalorier läggs nu till i dagsmålet"
                                 } else {
-                                    snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel")
+                                    "Fast dagsmål aktiverat (träningskalorier läggs ej till)"
                                 }
+                                snackbarHostState.showSnackbar(msg)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte uppdatera kaloriregel: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         }
                     )
                 }
@@ -1118,6 +1162,7 @@ fun AppNavigation(
                 is Screen.LogFood -> {
                     FoodScannerScreen(
                         aiNutritionService = effectiveAiNutritionService,
+                        storageRepository = storageRepository,
                         onAnalysisCompleted = { result, imageUrl ->
                             pendingAnalysisResult = result
                             pendingMealImageUrl = imageUrl
@@ -1155,19 +1200,26 @@ fun AppNavigation(
                         currentDate = selectedDateStr,
                         imageUrl = pendingMealImageUrl.ifBlank { AiNutritionService.lastImageUrl },
                         onSaveMeal = { meal ->
-                            coroutineScope.launch {
-                                val res = repository.addMeal(meal)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                }
+                            val res = repository.addMeal(meal)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
                                 snackbarHostState.showSnackbar("Måltid '${meal.name}' sparad i dagboken!")
                                 pendingAnalysisResult = null
+                                pendingMealImageUrl = ""
                                 AiNutritionService.lastAnalysisResult = null
                                 AiNutritionService.lastImageUrl = ""
                                 navigateAfterMealEntry(meal.mealType)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte spara måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onCancel = {
+                            val orphanImage = pendingMealImageUrl.ifBlank { AiNutritionService.lastImageUrl }
+                            if (orphanImage.isNotBlank()) {
+                                coroutineScope.launch { storageRepository.deleteMealImage(orphanImage) }
+                            }
+                            pendingMealImageUrl = ""
                             pendingAnalysisResult = null
                             AiNutritionService.lastAnalysisResult = null
                             AiNutritionService.lastImageUrl = ""
@@ -1202,14 +1254,15 @@ fun AppNavigation(
                         allMeals = allMeals,
                         onVoiceMealAnalyzed = openVoiceMealReview,
                         onSaveMeal = { meal ->
-                            coroutineScope.launch {
-                                val res = repository.addMeal(meal)
-                                if (res.isSuccess) {
-                                    triggerConfirmationHaptic(view)
-                                }
+                            val res = repository.addMeal(meal)
+                            if (res.isSuccess) {
+                                triggerConfirmationHaptic(view)
                                 snackbarHostState.showSnackbar("'${meal.name}' loggad!")
                                 navigateAfterMealEntry(meal.mealType)
+                            } else {
+                                snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
+                            res
                         },
                         onBack = {
                             navigateAfterMealEntry(null)

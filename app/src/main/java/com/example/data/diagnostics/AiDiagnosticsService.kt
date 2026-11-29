@@ -101,11 +101,20 @@ class AiDiagnosticsService(
         val app = FirebaseApp.getInstance()
         val projectId = app.options.projectId ?: "Okänt"
         val persistenceKey = app.persistenceKey
-        val prefs = context.getSharedPreferences("$DEBUG_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
-        val storedSecret = prefs.getString(DEBUG_SECRET_KEY, null)
-        val hasSecret = !storedSecret.isNullOrBlank()
+        val hasSecret = if (BuildConfig.DEBUG) {
+            val prefs = context.getSharedPreferences("$DEBUG_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
+            !prefs.getString(DEBUG_SECRET_KEY, null).isNullOrBlank()
+        } else {
+            false
+        }
 
-        val secretStatusText = if (hasSecret) "Konfigurerad (dold av säkerhetsskäl)" else "(Ingen token sparad)"
+        val secretStatusText = if (!BuildConfig.DEBUG) {
+            null
+        } else if (hasSecret) {
+            "Konfigurerad (dold av säkerhetsskäl)"
+        } else {
+            "(Ingen token sparad)"
+        }
 
         var standardSuccess = false
         var standardDetails: String? = null
@@ -328,6 +337,10 @@ class AiDiagnosticsService(
      * uses the allow-listed token configured in the Firebase Console.
      */
     fun saveCustomDebugToken(context: Context, token: String): Boolean {
+        if (!BuildConfig.DEBUG) {
+            Log.w(TAG, "Custom debug token installation is disabled in release builds.")
+            return false
+        }
         return try {
             val cleanToken = token.trim()
             if (cleanToken.isBlank()) return false
@@ -357,6 +370,7 @@ class AiDiagnosticsService(
      * Reads current debug token stored in SharedPreferences.
      */
     fun getStoredDebugToken(context: Context): String? {
+        if (!BuildConfig.DEBUG) return null
         return try {
             val app = FirebaseApp.getInstance()
             val persistenceKey = app.persistenceKey

@@ -77,7 +77,7 @@ fun AiCorrectionSheet(
     learnedCorrections: List<AiFoodCorrection>,
     aiNutritionService: AiNutritionService,
     onDismiss: () -> Unit,
-    onApplyCorrection: (AiMealCorrectionResult, AiFoodCorrection?) -> Unit,
+    onApplyCorrection: suspend (AiMealCorrectionResult, AiFoodCorrection?) -> Result<Unit>,
     onDeleteLearnedRule: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -320,8 +320,8 @@ fun AiCorrectionSheet(
                             imageBitmap = imageBitmap,
                             existingRules = learnedCorrections
                         )
-                        isSubmitting = false
-                        result.onSuccess { correctionResult ->
+                        if (result.isSuccess) {
+                            val correctionResult = result.getOrThrow()
                             val learnedEntry = if (saveToMemory) {
                                 correctionResult.toAiFoodCorrection(
                                     originalDish = originalMealName.ifBlank { "Måltid" },
@@ -330,9 +330,15 @@ fun AiCorrectionSheet(
                             } else {
                                 null
                             }
-                            onApplyCorrection(correctionResult, learnedEntry)
-                        }.onFailure { throwable ->
-                            errorMessage = throwable.localizedMessage
+                            val applyRes = onApplyCorrection(correctionResult, learnedEntry)
+                            isSubmitting = false
+                            applyRes.onFailure { throwable ->
+                                errorMessage = throwable.localizedMessage
+                                    ?: "Kunde inte spara ändringen. Försök igen."
+                            }
+                        } else {
+                            isSubmitting = false
+                            errorMessage = result.exceptionOrNull()?.localizedMessage
                                 ?: "Kunde inte kontakta Gemini AI just nu. Försök igen."
                         }
                     }
