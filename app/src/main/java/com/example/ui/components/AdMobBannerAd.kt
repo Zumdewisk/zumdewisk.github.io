@@ -56,6 +56,7 @@ fun AdMobBannerAd(
             val handler = Handler(Looper.getMainLooper())
             var retryAttempt = 0
             var hasLoadedOnce = false
+            var lastLoadedAtMs: Long = 0L
             var pendingRunnable: Runnable? = null
 
             fun cancelPendingRetry() {
@@ -67,6 +68,12 @@ fun AdMobBannerAd(
                 cancelPendingRetry()
                 adView.loadAd(AdRequest.Builder().build())
             }
+
+            fun shouldReloadOnResume(): Boolean {
+                if (!hasLoadedOnce) return true
+                val now = System.currentTimeMillis()
+                return !AdRefreshPolicy.isAdFresh(lastLoadedAtMs, now)
+            }
         }
     }
 
@@ -75,6 +82,7 @@ fun AdMobBannerAd(
             override fun onAdLoaded() {
                 retryState.retryAttempt = 0
                 retryState.hasLoadedOnce = true
+                retryState.lastLoadedAtMs = System.currentTimeMillis()
                 retryState.cancelPendingRetry()
                 Log.d(BANNER_TAG, "Banner-annons laddad.")
             }
@@ -99,7 +107,7 @@ fun AdMobBannerAd(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     adView.resume()
-                    if (AdManager.isAdsReady.value && !retryState.hasLoadedOnce) {
+                    if (AdManager.isAdsReady.value && retryState.shouldReloadOnResume()) {
                         retryState.retryAttempt = 0
                         retryState.requestBannerLoad()
                     }

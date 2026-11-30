@@ -63,6 +63,7 @@ object AdManager {
     private val adsInitStarted = AtomicBoolean(false)
     private val consentCheckInFlight = AtomicBoolean(false)
     private val interstitialLoading = AtomicBoolean(false)
+    private var interstitialLoadStartMs: Long = 0L
 
     private val _isAdsReady = MutableStateFlow(false)
     val isAdsReady: StateFlow<Boolean> = _isAdsReady.asStateFlow()
@@ -132,6 +133,10 @@ object AdManager {
             return
         }
         retryAttempt = 0
+        if (interstitialLoading.get() && System.currentTimeMillis() - interstitialLoadStartMs > 30_000L) {
+            Log.w(TAG, "Nollställer fastnat laddningslås för interstitial vid onAppResumed.")
+            interstitialLoading.set(false)
+        }
         ensureInterstitialLoaded(activity.applicationContext)
     }
 
@@ -175,7 +180,19 @@ object AdManager {
     fun loadInterstitial(context: Context) {
         if (!_isAdsReady.value) return
         val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+
+        if (interstitialLoading.get()) {
+            if (now - interstitialLoadStartMs > 30_000L) {
+                Log.w(TAG, "Laddning av interstitial hade fastnat (timeout >30s); nollställer låset.")
+                interstitialLoading.set(false)
+            } else {
+                return
+            }
+        }
+
         if (!interstitialLoading.compareAndSet(false, true)) return
+        interstitialLoadStartMs = now
 
         cancelPendingInterstitialRetry()
 
