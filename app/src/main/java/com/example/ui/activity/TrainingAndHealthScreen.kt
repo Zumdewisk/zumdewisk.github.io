@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,6 +34,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +65,7 @@ fun TrainingAndHealthScreen(
     formattedDateDisplay: String,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
+    onSelectDate: (java.time.LocalDate) -> Unit = {},
     userProfile: UserProfile?,
     userWeightKg: Double,
     healthConnectAvailability: HealthConnectAvailability,
@@ -90,16 +94,54 @@ fun TrainingAndHealthScreen(
     onSaveTargetWeight: suspend (Double?) -> Result<Unit> = { Result.success(Unit) }
 ) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Träning & Aktivitet, 1 = Vikt & Hälsa
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+
+    if (showDatePickerDialog) {
+        val parsedInitial = try {
+            java.time.LocalDate.parse(currentDate)
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+        com.example.ui.components.AppDatePickerDialog(
+            initialDate = parsedInitial,
+            onDateSelected = { newDate ->
+                onSelectDate(newDate)
+                showDatePickerDialog = false
+            },
+            onDismissRequest = { showDatePickerDialog = false }
+        )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Träning & Hälsa",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clickable { showDatePickerDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("training_date_picker_trigger"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Träning & Hälsa", fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Today,
+                                    contentDescription = "Välj datum",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = formattedDateDisplay,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 },
                 actions = {
                     if (

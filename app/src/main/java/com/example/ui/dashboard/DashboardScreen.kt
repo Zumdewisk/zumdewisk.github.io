@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DinnerDining
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.WbSunny
@@ -85,6 +86,7 @@ fun DashboardScreen(
     formattedDateDisplay: String,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
+    onSelectDate: (java.time.LocalDate) -> Unit = {},
     userProfile: UserProfile?,
     meals: List<MealItem>,
     waterMl: Int,
@@ -119,7 +121,25 @@ fun DashboardScreen(
     var showStreakDetailsDialog by remember { mutableStateOf(false) }
     var showCalorieBreakdown by remember { mutableStateOf(false) }
     var showPercentageInRing by remember { mutableStateOf(false) }
+    var showDatePickerDialog by remember { mutableStateOf(false) }
     val view = LocalView.current
+
+    if (showDatePickerDialog) {
+        val parsedInitial = try {
+            java.time.LocalDate.parse(currentDate)
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+        com.example.ui.components.AppDatePickerDialog(
+            initialDate = parsedInitial,
+            onDateSelected = { newDate ->
+                onSelectDate(newDate)
+                showDatePickerDialog = false
+            },
+            onDismissRequest = { showDatePickerDialog = false }
+        )
+    }
+
     val streakDetails = remember(allLoggedDates, meals.size, streakDays) {
         val computed = StreakManager.getStreakDetails(
             loggedDates = allLoggedDates,
@@ -174,15 +194,32 @@ fun DashboardScreen(
                                 )
                             }
 
-                            Text(
-                                text = formattedDateDisplay,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 2.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clickable {
+                                        triggerConfirmationHaptic(view)
+                                        showDatePickerDialog = true
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .testTag("dashboard_date_picker_trigger"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = "Välj datum",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = formattedDateDisplay,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
                             IconButton(
                                 onClick = onNextDay,

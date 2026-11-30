@@ -661,6 +661,7 @@ fun AppNavigation(
                         formattedDateDisplay = formattedDisplayDate,
                         onPreviousDay = { selectedDateObj = selectedDateObj.minusDays(1) },
                         onNextDay = { selectedDateObj = selectedDateObj.plusDays(1) },
+                        onSelectDate = { selectedDateObj = it },
                         userProfile = userProfile,
                         meals = todayMeals,
                         waterMl = currentWaterMl,
@@ -719,6 +720,7 @@ fun AppNavigation(
                         formattedDateDisplay = formattedDisplayDate,
                         onPreviousDay = { selectedDateObj = selectedDateObj.minusDays(1) },
                         onNextDay = { selectedDateObj = selectedDateObj.plusDays(1) },
+                        onSelectDate = { selectedDateObj = it },
                         meals = todayMeals,
                         onAddMealWithAi = { cat ->
                             mealEntryOriginScreen = Screen.Diary
@@ -895,6 +897,7 @@ fun AppNavigation(
                         formattedDateDisplay = formattedDisplayDate,
                         onPreviousDay = { selectedDateObj = selectedDateObj.minusDays(1) },
                         onNextDay = { selectedDateObj = selectedDateObj.plusDays(1) },
+                        onSelectDate = { selectedDateObj = it },
                         userProfile = userProfile,
                         userWeightKg = latestWeightKg ?: 75.0,
                         healthConnectAvailability = hcAvailability,
@@ -1284,13 +1287,13 @@ fun AppNavigation(
                 }
             }
 
-            if (currentScreen == Screen.Dashboard) {
+            if (currentScreen == Screen.Dashboard || currentScreen == Screen.Diary) {
                 val activity = context as? Activity
                 HomeLogSpeedDial(
                     expanded = isHomeLogMenuExpanded,
                     onExpandedChange = { isHomeLogMenuExpanded = it },
                     onSelectAiCamera = {
-                        mealEntryOriginScreen = Screen.Dashboard
+                        mealEntryOriginScreen = currentScreen
                         initialScannerMode = 0
                         autoLaunchCamera = true
                         autoLaunchGallery = false
@@ -1298,7 +1301,7 @@ fun AppNavigation(
                         activity?.let { AdManager.onTabSwitched(it) }
                     },
                     onSelectBarcode = {
-                        mealEntryOriginScreen = Screen.Dashboard
+                        mealEntryOriginScreen = currentScreen
                         initialScannerMode = 1
                         autoLaunchCamera = true
                         autoLaunchGallery = false
@@ -1306,7 +1309,7 @@ fun AppNavigation(
                         activity?.let { AdManager.onTabSwitched(it) }
                     },
                     onSelectNutritionTable = {
-                        mealEntryOriginScreen = Screen.Dashboard
+                        mealEntryOriginScreen = currentScreen
                         initialScannerMode = 2
                         autoLaunchCamera = true
                         autoLaunchGallery = false
@@ -1314,13 +1317,13 @@ fun AppNavigation(
                         activity?.let { AdManager.onTabSwitched(it) }
                     },
                     onSelectManual = {
-                        mealEntryOriginScreen = Screen.Dashboard
+                        mealEntryOriginScreen = currentScreen
                         initialManualVoiceMode = false
                         currentScreen = Screen.ManualEntry
                         activity?.let { AdManager.onTabSwitched(it) }
                     },
                     onSelectVoice = {
-                        mealEntryOriginScreen = Screen.Dashboard
+                        mealEntryOriginScreen = currentScreen
                         initialManualVoiceMode = true
                         currentScreen = Screen.ManualEntry
                         activity?.let { AdManager.onTabSwitched(it) }

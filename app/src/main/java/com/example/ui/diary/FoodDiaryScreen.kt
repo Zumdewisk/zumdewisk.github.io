@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
@@ -117,6 +118,7 @@ fun FoodDiaryScreen(
     formattedDateDisplay: String,
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
+    onSelectDate: (java.time.LocalDate) -> Unit = {},
     meals: List<MealItem>,
     onAddMealWithAi: (String) -> Unit,
     onAddMealManual: (String) -> Unit,
@@ -152,6 +154,24 @@ fun FoodDiaryScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+
+    if (showDatePickerDialog) {
+        val parsedInitial = try {
+            java.time.LocalDate.parse(currentDate)
+        } catch (_: Exception) {
+            java.time.LocalDate.now()
+        }
+        com.example.ui.components.AppDatePickerDialog(
+            initialDate = parsedInitial,
+            onDateSelected = { newDate ->
+                onSelectDate(newDate)
+                showDatePickerDialog = false
+            },
+            onDismissRequest = { showDatePickerDialog = false }
+        )
+    }
+
     LaunchedEffect(Unit) {
         FavoritesManager.ensureLoaded(context)
     }
@@ -210,7 +230,33 @@ fun FoodDiaryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Matdagbok", fontWeight = FontWeight.Bold) },
+                title = {
+                    Row(
+                        modifier = Modifier
+                            .clickable { showDatePickerDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("diary_date_picker_trigger"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Matdagbok", fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Today,
+                                    contentDescription = "Välj datum",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = formattedDateDisplay,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }

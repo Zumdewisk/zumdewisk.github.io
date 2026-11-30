@@ -114,6 +114,34 @@ fun MealAnalysisReviewScreen(
     val hasValidImageFile = remember(imageUrl) { StorageRepository.isImageAvailable(imageUrl) }
     var isSaving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var showCancelConfirmation by remember { mutableStateOf(false) }
+
+    if (showCancelConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showCancelConfirmation = false },
+            title = { Text("Avbryta måltidsanalys?") },
+            text = { Text("Är du säker på att du vill avbryta? AI-analysen för denna måltid kommer att raderas.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCancelConfirmation = false
+                        onCancel()
+                    }
+                ) {
+                    Text("Avbryt och radera", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelConfirmation = false }) {
+                    Text("Fortsätt granska")
+                }
+            }
+        )
+    }
+
+    androidx.activity.compose.BackHandler(enabled = !isSaving) {
+        showCancelConfirmation = true
+    }
 
     // Dynamic totals recalculated from the current ingredients
     val totalCalories = ingredients.sumOf { it.calories }
@@ -129,7 +157,7 @@ fun MealAnalysisReviewScreen(
             TopAppBar(
                 title = { Text("Granska AI-analys", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onCancel, enabled = !isSaving) {
+                    IconButton(onClick = { showCancelConfirmation = true }, enabled = !isSaving) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Tillbaka")
                     }
                 },
