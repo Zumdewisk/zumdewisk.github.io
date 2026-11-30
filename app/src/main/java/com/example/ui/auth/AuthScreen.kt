@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.edit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,27 +22,42 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -59,9 +72,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -75,7 +93,6 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MintAccent
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -92,6 +109,7 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 private const val TAG = "AuthScreen"
+private const val MIN_PASSWORD_LENGTH = 6
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -152,7 +170,6 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    // 1. If Firebase already holds an authenticated user session, proceed immediately!
     val currentAuthUser = Firebase.auth.currentUser
     if (currentAuthUser != null) {
         Log.d(TAG, "Current user already authenticated: ${currentAuthUser.uid}")
@@ -176,7 +193,6 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            // Standard silent CredentialManager resolution using GetGoogleIdOption
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setServerClientId(clientId)
@@ -285,7 +301,7 @@ fun onGoogleSignInClicked(
                 onAuthError(
                     formatConfigError(
                         context,
-                        "Google-inloggningen blockerades på grund av felaktig app-signatur eller OAuth-konfiguration i Firebase (kod 2844/10). Kontrollera att GitHub-bygget använde rätt debug.keystore.base64 och google-services.json."
+                        "Google-inloggningen blockerades på grund av felaktig app-signatur eller OAuth-konfiguration i Firebase (kod 2844/10)."
                     )
                 )
             } else {
@@ -307,6 +323,113 @@ fun onGoogleSignInClicked(
             } else {
                 onAuthError(msg)
             }
+        }
+    }
+}
+
+fun onEmailSignInClicked(
+    email: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    if (email.isBlank() || password.isBlank()) {
+        onAuthError("Fyll i både e-postadress och lösenord.")
+        return
+    }
+    scope.launch {
+        try {
+            Firebase.auth.signInWithEmailAndPassword(email.trim(), password).await()
+            Log.d(TAG, "Email sign-in successful: ${Firebase.auth.currentUser?.uid}")
+            onAuthSuccess()
+        } catch (e: FirebaseAuthException) {
+            Log.e(TAG, "Email sign-in failed (${e.errorCode})", e)
+            val msg = when (e.errorCode) {
+                "ERROR_INVALID_EMAIL" -> "Ogiltig e-postadress."
+                "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND", "INVALID_LOGIN_CREDENTIALS" ->
+                    "Felaktig e-postadress eller lösenord."
+                "ERROR_USER_DISABLED" -> "Det här kontot har inaktiverats."
+                else -> e.localizedMessage ?: "Inloggningen misslyckades. Kontrollera dina uppgifter."
+            }
+            onAuthError(msg)
+        } catch (e: Exception) {
+            Log.e(TAG, "Email sign-in failed", e)
+            onAuthError(e.localizedMessage ?: "Kunde inte logga in med e-post. Försök igen.")
+        }
+    }
+}
+
+fun onEmailSignUpClicked(
+    email: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    if (email.isBlank() || password.isBlank()) {
+        onAuthError("Fyll i både e-postadress och lösenord.")
+        return
+    }
+    if (password.length < MIN_PASSWORD_LENGTH) {
+        onAuthError("Lösenordet måste vara minst $MIN_PASSWORD_LENGTH tecken långt.")
+        return
+    }
+    scope.launch {
+        try {
+            Firebase.auth.createUserWithEmailAndPassword(email.trim(), password).await()
+            Log.d(TAG, "Email registration successful: ${Firebase.auth.currentUser?.uid}")
+            onAuthSuccess()
+        } catch (e: FirebaseAuthException) {
+            Log.e(TAG, "Email sign-up failed (${e.errorCode})", e)
+            val msg = when (e.errorCode) {
+                "ERROR_INVALID_EMAIL" -> "Ogiltig e-postadress."
+                "ERROR_EMAIL_ALREADY_IN_USE" -> "E-postadressen används redan. Välj 'Logga in' istället."
+                "ERROR_WEAK_PASSWORD" -> "Lösenordet är för svagt. Använd minst 6 tecken."
+                else -> e.localizedMessage ?: "Registreringen misslyckades."
+            }
+            onAuthError(msg)
+        } catch (e: Exception) {
+            Log.e(TAG, "Email sign-up failed", e)
+            onAuthError(e.localizedMessage ?: "Kunde inte skapa konto. Försök igen.")
+        }
+    }
+}
+
+fun onForgotPasswordClicked(
+    email: String,
+    onSuccess: (String) -> Unit,
+    onError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    if (email.isBlank()) {
+        onError("Skriv in din e-postadress i fältet ovan för att återställa lösenordet.")
+        return
+    }
+    scope.launch {
+        try {
+            Firebase.auth.sendPasswordResetEmail(email.trim()).await()
+            onSuccess("Ett mejl för att återställa lösenordet har skickats till ${email.trim()}.")
+        } catch (e: Exception) {
+            Log.e(TAG, "Password reset failed", e)
+            onError(e.localizedMessage ?: "Kunde inte skicka återställningsmejl. Kontrollera e-postadressen.")
+        }
+    }
+}
+
+fun onAnonymousSignInClicked(
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    scope.launch {
+        try {
+            Firebase.auth.signInAnonymously().await()
+            Log.d(TAG, "Anonymous sign-in successful: ${Firebase.auth.currentUser?.uid}")
+            onAuthSuccess()
+        } catch (e: Exception) {
+            Log.e(TAG, "Anonymous sign-in failed", e)
+            onAuthError(e.localizedMessage ?: "Kunde inte logga in som gäst. Försök igen.")
         }
     }
 }
@@ -343,6 +466,13 @@ fun AuthScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
+
+    // Email/Password state
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Logga in, 1 = Skapa konto
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var isPasswordVisible by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -355,9 +485,9 @@ fun AuthScreen(
                 .systemBarsPadding()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Brand Header
             Column(
@@ -368,34 +498,32 @@ fun AuthScreen(
                     contentDescription = "Zevra-logotyp",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(92.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(20.dp))
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = "Zevra",
-                    fontSize = 34.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
                 Text(
                     text = "Din smarta AI-kostcoach och matdagbok",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp)
                 )
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
 
             // Feature Highlights Cards
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FeatureRow(
                     icon = Icons.Default.CameraAlt,
@@ -414,106 +542,426 @@ fun AuthScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            // Status Messages (Error or Info)
+            if (errorMessage != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = "Inloggningsfel",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        SelectionContainer {
+                            Text(
+                                text = errorMessage ?: "",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                    }
+                }
+            }
 
-            // Bottom Sign In Area
-            Column(
+            if (infoMessage != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldPrimary.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircleOutline,
+                            contentDescription = "Information",
+                            tint = EmeraldDark,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = infoMessage ?: "",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                }
+            }
+
+            // Sign In Methods Container
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
             ) {
-                if (errorMessage != null) {
-                    Surface(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Method 1: Google Sign In Button
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            infoMessage = null
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { err ->
+                                    isLoading = false
+                                    errorMessage = err
+                                },
+                                scope = coroutineScope,
+                                onAuthCancelled = {
+                                    isLoading = false
+                                }
+                            )
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp),
+                            .height(50.dp)
+                            .testTag("google_signin_button"),
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldPrimary,
+                            contentColor = Color.Black
+                        ),
+                        enabled = !isLoading
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ErrorOutline,
-                                contentDescription = "Inloggningsfel",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color.Black,
+                                strokeWidth = 2.dp
                             )
-                            SelectionContainer {
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                                 Text(
-                                    text = errorMessage ?: "",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    text = "Fortsätt med Google",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
-                }
 
-                Button(
-                    onClick = {
-                        isLoading = true
-                        errorMessage = null
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
+                    // Divider with Text
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        Text(
+                            text = "eller e-post",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                    }
+
+                    // Method 2: Email & Password Auth Tabs
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        divider = {}
+                    ) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = {
+                                selectedTab = 0
+                                errorMessage = null
+                                infoMessage = null
                             },
-                            onAuthError = { err ->
-                                isLoading = false
-                                errorMessage = err
-                            },
-                            scope = coroutineScope,
-                            onAuthCancelled = {
-                                isLoading = false
+                            text = {
+                                Text(
+                                    text = "Logga in",
+                                    fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal
+                                )
                             }
                         )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("google_signin_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = Color.Black
-                    ),
-                    enabled = !isLoading
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = Color.Black,
-                            strokeWidth = 2.dp
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = {
+                                selectedTab = 1
+                                errorMessage = null
+                                infoMessage = null
+                            },
+                            text = {
+                                Text(
+                                    text = "Skapa konto",
+                                    fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                    }
+
+                    // Email Input Field
+                    OutlinedTextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text("E-postadress") },
+                        placeholder = { Text("namn@exempel.se") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmeraldPrimary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        ),
+                        enabled = !isLoading
+                    )
+
+                    // Password Input Field
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text("Lösenord") },
+                        placeholder = { Text(if (selectedTab == 1) "Minst 6 tecken" else "Ditt lösenord") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                                Icon(
+                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (isPasswordVisible) "Dölj lösenord" else "Visa lösenord"
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (!isLoading) {
+                                    isLoading = true
+                                    errorMessage = null
+                                    infoMessage = null
+                                    if (selectedTab == 0) {
+                                        onEmailSignInClicked(
+                                            email = emailInput,
+                                            password = passwordInput,
+                                            onAuthSuccess = {
+                                                isLoading = false
+                                                onAuthSuccess()
+                                            },
+                                            onAuthError = { err ->
+                                                isLoading = false
+                                                errorMessage = err
+                                            },
+                                            scope = coroutineScope
+                                        )
+                                    } else {
+                                        onEmailSignUpClicked(
+                                            email = emailInput,
+                                            password = passwordInput,
+                                            onAuthSuccess = {
+                                                isLoading = false
+                                                onAuthSuccess()
+                                            },
+                                            onAuthError = { err ->
+                                                isLoading = false
+                                                errorMessage = err
+                                            },
+                                            scope = coroutineScope
+                                        )
+                                    }
+                                }
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = EmeraldPrimary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        ),
+                        enabled = !isLoading
+                    )
+
+                    // Submit Email Auth Button
+                    Button(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            infoMessage = null
+                            if (selectedTab == 0) {
+                                onEmailSignInClicked(
+                                    email = emailInput,
+                                    password = passwordInput,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { err ->
+                                        isLoading = false
+                                        errorMessage = err
+                                    },
+                                    scope = coroutineScope
+                                )
+                            } else {
+                                onEmailSignUpClicked(
+                                    email = emailInput,
+                                    password = passwordInput,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { err ->
+                                        isLoading = false
+                                        errorMessage = err
+                                    },
+                                    scope = coroutineScope
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        enabled = !isLoading
+                    ) {
+                        Text(
+                            text = if (selectedTab == 0) "Logga in med e-post" else "Skapa konto med e-post",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+
+                    // Forgot Password link (only in Login mode)
+                    if (selectedTab == 0) {
+                        TextButton(
+                            onClick = {
+                                errorMessage = null
+                                infoMessage = null
+                                onForgotPasswordClicked(
+                                    email = emailInput,
+                                    onSuccess = { msg -> infoMessage = msg },
+                                    onError = { err -> errorMessage = err },
+                                    scope = coroutineScope
+                                )
+                            },
+                            enabled = !isLoading
                         ) {
                             Text(
-                                text = "Fortsätt med Google",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "Glömt lösenordet?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    // Divider before Guest Sign-in
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
+                    // Method 3: Anonymous / Guest Sign-In
+                    OutlinedButton(
+                        onClick = {
+                            isLoading = true
+                            errorMessage = null
+                            infoMessage = null
+                            onAnonymousSignInClicked(
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { err ->
+                                    isLoading = false
+                                    errorMessage = err
+                                },
+                                scope = coroutineScope
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        enabled = !isLoading
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PersonOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Fortsätt som gäst",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "Dina måltider sparas tryggt och synkroniseras i molnet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
             }
+
+            Text(
+                text = "Dina måltider sparas tryggt och synkroniseras i molnet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
         }
     }
 }
