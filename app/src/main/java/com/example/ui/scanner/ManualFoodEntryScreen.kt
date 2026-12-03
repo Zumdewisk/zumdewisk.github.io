@@ -1,6 +1,8 @@
 package com.example.ui.scanner
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,13 +40,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Scale
@@ -103,9 +109,11 @@ import com.example.data.model.SwedishFoodEntry
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
 import com.example.ui.components.KeyboardAwareModalBottomSheet
+import com.example.ui.components.ZevraAiLoadingCard
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
 import com.example.ui.components.ZevraEmptyState
+import com.example.ui.components.ZevraErrorState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraMacroPill
 import com.example.ui.components.ZevraPrimaryButton
@@ -128,6 +136,7 @@ fun ManualFoodEntryScreen(
     aiNutritionService: AiNutritionService? = null,
     allMeals: List<MealItem> = emptyList(),
     onVoiceMealAnalyzed: ((AiMealAnalysisResult, String) -> Unit)? = null,
+    onOpenScannerMode: ((Int) -> Unit)? = null,
     onSaveMeal: suspend (MealItem) -> Result<String>,
     onBack: () -> Unit,
     initialVoiceMode: Boolean = false
@@ -287,16 +296,31 @@ fun ManualFoodEntryScreen(
 
     val aiAccent = zevraColors.aiAccent
 
+    val mealTypeDisplayLabel = when (selectedMealType) {
+        "frukost" -> "Frukost"
+        "lunch" -> "Lunch"
+        "middag" -> "Middag"
+        "mellanmal" -> "Mellanmål"
+        else -> "Övrigt"
+    }
+
     Scaffold(
         containerColor = zevraColors.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "Logga mat manuellt",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            text = "Registrera mat",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "$mealTypeDisplayLabel • $currentDate",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = zevraColors.accentText
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
@@ -318,6 +342,45 @@ fun ManualFoodEntryScreen(
             contentPadding = PaddingValues(horizontal = zevraSpacing.screenHorizontal, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (onOpenScannerMode != null || aiNutritionService != null) {
+                item(key = "quick_registration_modes") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (onOpenScannerMode != null) {
+                            QuickSwitchModeChip(
+                                icon = Icons.Default.CameraAlt,
+                                label = "AI-kamera",
+                                tint = zevraColors.accentText,
+                                onClick = { onOpenScannerMode(0) }
+                            )
+                            QuickSwitchModeChip(
+                                icon = Icons.Default.QrCodeScanner,
+                                label = "Streckkod",
+                                tint = zevraColors.protein,
+                                onClick = { onOpenScannerMode(1) }
+                            )
+                            QuickSwitchModeChip(
+                                icon = Icons.Default.DocumentScanner,
+                                label = "Näringstabell",
+                                tint = zevraColors.carbs,
+                                onClick = { onOpenScannerMode(2) }
+                            )
+                        }
+                        if (aiNutritionService != null) {
+                            QuickSwitchModeChip(
+                                icon = Icons.Default.Mic,
+                                label = "Röstläge",
+                                tint = zevraColors.aiAccent,
+                                onClick = { showVoiceLogSheet = true }
+                            )
+                        }
+                    }
+                }
+            }
             // Meal Category FilterChips (Frukost, Lunch, Middag, Mellanmål, Övrigt)
             item(key = "meal_category_chips") {
                 Row(
@@ -548,20 +611,30 @@ fun ManualFoodEntryScreen(
                     }
                 }
 
-                if (aiSearchMessage != null) {
+                if (isAiSearching) {
+                    item(key = "ai_search_loading") {
+                        ZevraAiLoadingCard(
+                            title = "Söker i AI-livsmedelsdatabasen",
+                            subtitle = "Hämtar näringsvärden och portionsmått för \"${searchQuery.trim()}\"..."
+                        )
+                    }
+                } else if (aiSearchMessage != null) {
                     item(key = "ai_search_status") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (aiSearchIsError) {
+                            ZevraErrorState(
+                                title = "AI-sökningen gav inget resultat",
+                                message = aiSearchMessage.orEmpty(),
+                                retryLabel = if (searchQuery.isNotBlank()) "Försök igen" else null,
+                                onRetry = if (searchQuery.isNotBlank()) {
+                                    { performGlobalAiSearch(searchQuery) }
+                                } else null
+                            )
+                        } else {
                             ZevraStatusBanner(
                                 visible = true,
                                 message = aiSearchMessage.orEmpty(),
-                                type = if (aiSearchIsError) ZevraBannerType.Error else ZevraBannerType.Success
+                                type = ZevraBannerType.Success
                             )
-                            if (aiSearchIsError && searchQuery.isNotBlank() && !isAiSearching) {
-                                ZevraSecondaryButton(
-                                    text = "Försök igen",
-                                    onClick = { performGlobalAiSearch(searchQuery) }
-                                )
-                            }
                         }
                     }
                 }
@@ -606,12 +679,22 @@ fun ManualFoodEntryScreen(
                 }
             } else if (selectedTab == 1) {
                 // Favoriter, Vanligaste (Topp 15) & Senast loggade
-                if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
-                    item(key = "fav_save_error") {
+                if (isSavingMeal && foodForPortionConfig == null) {
+                    item(key = "fav_saving_banner") {
                         ZevraStatusBanner(
                             visible = true,
+                            message = "Sparar måltiden i molnet...",
+                            type = ZevraBannerType.Info
+                        )
+                    }
+                }
+                if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
+                    item(key = "fav_save_error") {
+                        ZevraErrorState(
+                            title = "Kunde inte spara måltiden",
                             message = saveMealError.orEmpty(),
-                            type = ZevraBannerType.Error
+                            retryLabel = "Stäng felmeddelande",
+                            onRetry = { saveMealError = null }
                         )
                     }
                 }
@@ -669,10 +752,11 @@ fun ManualFoodEntryScreen(
                 // Custom food tab (inside the same unified LazyColumn for full-page scrolling)
                 if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
                     item(key = "custom_save_error") {
-                        ZevraStatusBanner(
-                            visible = true,
+                        ZevraErrorState(
+                            title = "Kunde inte spara måltiden",
                             message = saveMealError.orEmpty(),
-                            type = ZevraBannerType.Error
+                            retryLabel = "Stäng felmeddelande",
+                            onRetry = { saveMealError = null }
                         )
                     }
                 }
@@ -1271,15 +1355,62 @@ private fun PortionQuantityConfigSheet(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            OutlinedTextField(
-                                value = weightAmountStr,
-                                onValueChange = { weightAmountStr = it },
-                                label = { Text("Vikt i ${weightUnit.shortLabel}") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(zevraRadii.pill),
-                                singleLine = true
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val stepDelta = when (weightUnit) {
+                                    FoodUnit.GRAM -> 10.0
+                                    FoodUnit.HEKTO -> 0.5
+                                    else -> 0.1
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val cur = weightAmountStr.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                        val next = (cur - stepDelta).coerceAtLeast(if (weightUnit == FoodUnit.GRAM) 1.0 else 0.1)
+                                        weightAmountStr = if (weightUnit == FoodUnit.GRAM) {
+                                            next.toInt().toString()
+                                        } else {
+                                            String.format(java.util.Locale.US, "%.1f", next)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(zevraColors.surface)
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Minska vikt")
+                                }
+
+                                OutlinedTextField(
+                                    value = weightAmountStr,
+                                    onValueChange = { weightAmountStr = it },
+                                    label = { Text("Vikt i ${weightUnit.shortLabel}") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(zevraRadii.pill),
+                                    singleLine = true
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        val cur = weightAmountStr.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                        val next = cur + stepDelta
+                                        weightAmountStr = if (weightUnit == FoodUnit.GRAM) {
+                                            next.toInt().toString()
+                                        } else {
+                                            String.format(java.util.Locale.US, "%.1f", next)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(zevraColors.surface)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Öka vikt")
+                                }
+                            }
 
                             // Quick adjustment buttons
                             Row(
@@ -1368,6 +1499,12 @@ private fun PortionQuantityConfigSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val animatedCalories by animateIntAsState(
+                targetValue = currentIngredient.calories,
+                animationSpec = tween(durationMillis = 200),
+                label = "portion_kcal"
+            )
+
             // Dynamic Live Nutrition Calculation Card
             ZevraCard(
                 hero = true,
@@ -1386,16 +1523,18 @@ private fun PortionQuantityConfigSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "För $effectiveGrams gram",
+                            text = "För $effectiveGrams gram (uppdateras direkt)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Text(
-                        text = "${currentIngredient.calories} kcal",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                        text = "$animatedCalories kcal",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = zevraColors.accentText
                     )
                 }
@@ -1436,50 +1575,60 @@ private fun PortionQuantityConfigSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (!saveError.isNullOrBlank()) {
-                ZevraStatusBanner(
-                    visible = true,
-                    message = saveError,
-                    type = ZevraBannerType.Error
+                ZevraErrorState(
+                    title = "Kunde inte spara måltiden",
+                    message = saveError
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Confirm & Save Button
-            ZevraPrimaryButton(
-                text = "Logga i dagboken (${currentIngredient.calories} kcal)",
-                loadingText = "Sparar i dagboken...",
-                isLoading = isSaving,
-                enabled = !isSaving,
-                icon = Icons.Default.Check,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("confirm_log_food_button"),
-                onClick = {
-                    if (isSaving) return@ZevraPrimaryButton
-                    val unitLabel = when (unitMode) {
-                        0 -> "$portionMultiplierStr portion ($effectiveGrams g)"
-                        1 -> "$weightAmountStr ${weightUnit.shortLabel}"
-                        2 -> "$volumeAmountStr ${volumeUnit.shortLabel} ($effectiveGrams g)"
-                        else -> "$effectiveGrams g"
-                    }
+            // Confirm & Save Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ZevraSecondaryButton(
+                    text = "Avbryt",
+                    onClick = onDismiss,
+                    enabled = !isSaving
+                )
+                ZevraPrimaryButton(
+                    text = "Godkänn & spara ($animatedCalories kcal)",
+                    loadingText = "Sparar...",
+                    isLoading = isSaving,
+                    enabled = !isSaving && effectiveGrams > 0,
+                    icon = Icons.Default.Check,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("confirm_log_food_button"),
+                    onClick = {
+                        if (isSaving) return@ZevraPrimaryButton
+                        val unitLabel = when (unitMode) {
+                            0 -> "$portionMultiplierStr portion ($effectiveGrams g)"
+                            1 -> "$weightAmountStr ${weightUnit.shortLabel}"
+                            2 -> "$volumeAmountStr ${volumeUnit.shortLabel} ($effectiveGrams g)"
+                            else -> "$effectiveGrams g"
+                        }
 
-                    val meal = MealItem(
-                        date = currentDate,
-                        mealType = activeMealType,
-                        name = "${food.displayName} ($unitLabel)",
-                        calories = currentIngredient.calories,
-                        protein = currentIngredient.protein,
-                        carbs = currentIngredient.carbs,
-                        fat = currentIngredient.fat,
-                        fiber = currentIngredient.fiber,
-                        sugar = currentIngredient.sugar,
-                        salt = currentIngredient.salt,
-                        itemsJson = FoodIngredient.serializeList(listOf(currentIngredient)),
-                        aiAnalyzed = false
-                    )
-                    onConfirmSave(meal)
-                }
-            )
+                        val meal = MealItem(
+                            date = currentDate,
+                            mealType = activeMealType,
+                            name = "${food.displayName} ($unitLabel)",
+                            calories = currentIngredient.calories,
+                            protein = currentIngredient.protein,
+                            carbs = currentIngredient.carbs,
+                            fat = currentIngredient.fat,
+                            fiber = currentIngredient.fiber,
+                            sugar = currentIngredient.sugar,
+                            salt = currentIngredient.salt,
+                            itemsJson = FoodIngredient.serializeList(listOf(currentIngredient)),
+                            aiAnalyzed = false
+                        )
+                        onConfirmSave(meal)
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -1631,12 +1780,80 @@ private fun LazyListScope.customFoodEntryItems(
         }
     }
 
+    item(key = "custom_food_live_preview") {
+        val previewKcal = customKcal.replace(',', '.').toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: customKcal.toIntOrNull() ?: 0
+        val previewP = customProtein.replace(',', '.').toDoubleOrNull() ?: 0.0
+        val previewC = customCarbs.replace(',', '.').toDoubleOrNull() ?: 0.0
+        val previewF = customFat.replace(',', '.').toDoubleOrNull() ?: 0.0
+        val zevraColors = ZevraTheme.colors
+
+        ZevraCard(hero = true, highlighted = previewKcal > 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = customName.trim().ifBlank { "Eget livsmedel" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (customName.isBlank() || customKcal.isBlank()) {
+                            "Fyll i namn och kalorier för att spara"
+                        } else {
+                            "Förhandsvisning inför sparning"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "$previewKcal kcal",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = zevraColors.accentText
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ZevraMacroPill(
+                    label = "Protein",
+                    value = "${formatMacroDecimal(previewP)}g",
+                    color = zevraColors.protein,
+                    modifier = Modifier.weight(1f)
+                )
+                ZevraMacroPill(
+                    label = "Kolhydrater",
+                    value = "${formatMacroDecimal(previewC)}g",
+                    color = zevraColors.carbs,
+                    modifier = Modifier.weight(1f)
+                )
+                ZevraMacroPill(
+                    label = "Fett",
+                    value = "${formatMacroDecimal(previewF)}g",
+                    color = zevraColors.fat,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
     item(key = "custom_food_save_button") {
-        Spacer(modifier = Modifier.height(8.dp))
+        val previewKcal = customKcal.replace(',', '.').toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: customKcal.toIntOrNull() ?: 0
+        Spacer(modifier = Modifier.height(6.dp))
 
         ZevraPrimaryButton(
-            text = "Spara i matdagboken",
-            loadingText = "Sparar...",
+            text = if (previewKcal > 0) "Godkänn & spara ($previewKcal kcal)" else "Godkänn & spara",
+            loadingText = "Sparar i dagboken...",
             isLoading = isSaving,
             enabled = customName.isNotBlank() && customKcal.isNotBlank() && !isSaving,
             icon = Icons.Default.Check,
@@ -1645,7 +1862,7 @@ private fun LazyListScope.customFoodEntryItems(
                 .testTag("custom_food_save_button"),
             onClick = {
                 if (customName.isNotBlank() && !isSaving) {
-                    val kcal = customKcal.replace(',', '.').toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: customKcal.toIntOrNull() ?: 0
+                    val kcal = previewKcal
                     val p = customProtein.replace(',', '.').toDoubleOrNull() ?: 0.0
                     val c = customCarbs.replace(',', '.').toDoubleOrNull() ?: 0.0
                     val f = customFat.replace(',', '.').toDoubleOrNull() ?: 0.0
@@ -1676,6 +1893,43 @@ private fun LazyListScope.customFoodEntryItems(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun QuickSwitchModeChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val zevraColors = ZevraTheme.colors
+    ZevraSubtleSurface(
+        radius = ZevraTheme.radii.pill,
+        color = zevraColors.surfaceSubtle,
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 40.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 

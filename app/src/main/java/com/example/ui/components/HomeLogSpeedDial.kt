@@ -99,7 +99,7 @@ fun HomeLogSpeedDial(
         listOf(
             LogSpeedDialOption(
                 label = "AI-kamera",
-                subtitle = "Fota tallriken",
+                subtitle = "Fota tallrik eller maträtt",
                 icon = Icons.Default.PhotoCamera,
                 containerColor = EmeraldPrimary,
                 iconTint = OnEmeraldPrimary,
@@ -108,7 +108,7 @@ fun HomeLogSpeedDial(
             ),
             LogSpeedDialOption(
                 label = "Streckkod",
-                subtitle = "Skanna förpackning",
+                subtitle = "Skanna EAN på förpackning",
                 icon = Icons.Default.QrCodeScanner,
                 containerColor = MacroProtein,
                 iconTint = Color.White,
@@ -116,8 +116,8 @@ fun HomeLogSpeedDial(
                 onClick = onSelectBarcode
             ),
             LogSpeedDialOption(
-                label = "Tabell",
-                subtitle = "Skanna näringsvärde",
+                label = "Näringstabell",
+                subtitle = "Läs av näringsvärde per 100g",
                 icon = Icons.Default.ReceiptLong,
                 containerColor = MacroCarbs,
                 iconTint = OnEmeraldPrimary,
@@ -125,8 +125,8 @@ fun HomeLogSpeedDial(
                 onClick = onSelectNutritionTable
             ),
             LogSpeedDialOption(
-                label = "Manuellt",
-                subtitle = "Sök eller skriv in",
+                label = "Sök & manuellt",
+                subtitle = "Svensk databas, favoriter & eget",
                 icon = Icons.Default.EditNote,
                 containerColor = MacroFiber,
                 iconTint = Color.White,
@@ -135,7 +135,7 @@ fun HomeLogSpeedDial(
             ),
             LogSpeedDialOption(
                 label = "Röstläge",
-                subtitle = "Tala in din måltid",
+                subtitle = "Berätta vad du åt med AI",
                 icon = Icons.Default.Mic,
                 containerColor = MacroFat,
                 iconTint = Color.White,
@@ -182,6 +182,27 @@ fun HomeLogSpeedDial(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { it / 2 }),
+                exit = fadeOut(tween(100))
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = ZevraTheme.colors.surfaceElevated,
+                    border = BorderStroke(1.dp, ZevraTheme.colors.brandPrimary.copy(alpha = 0.35f)),
+                    shadowElevation = 4.dp
+                ) {
+                    Text(
+                        text = "Välj sätt att registrera mat",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ZevraTheme.colors.accentText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
             // Staggered Lifesum-style speed-dial options
             options.forEachIndexed { index, option ->
                 val reverseOrder = options.size - 1 - index

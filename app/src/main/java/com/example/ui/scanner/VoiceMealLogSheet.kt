@@ -68,11 +68,11 @@ import androidx.core.content.ContextCompat
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
 import com.example.ui.components.KeyboardAwareModalBottomSheet
-import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraAiLoadingCard
+import com.example.ui.components.ZevraErrorState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraPrimaryButton
 import com.example.ui.components.ZevraSecondaryButton
-import com.example.ui.components.ZevraStatusBanner
 import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.theme.ZevraTheme
 import kotlinx.coroutines.CancellationException
@@ -454,11 +454,17 @@ fun VoiceMealLogSheet(
                 }
             }
 
-            ZevraStatusBanner(
-                visible = !statusError.isNullOrBlank(),
-                message = statusError.orEmpty(),
-                type = ZevraBannerType.Error
-            )
+            if (isAnalyzing) {
+                ZevraAiLoadingCard(
+                    title = "Gemini analyserar din måltid",
+                    subtitle = "Identifierar ingredienser, beräknar gram och makron utifrån din beskrivning..."
+                )
+            } else if (!statusError.isNullOrBlank()) {
+                ZevraErrorState(
+                    title = "Kunde inte tolka måltiden",
+                    message = statusError.orEmpty()
+                )
+            }
 
             // Analyze CTA
             Row(

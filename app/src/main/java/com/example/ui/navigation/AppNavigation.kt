@@ -96,6 +96,8 @@ import com.example.ui.auth.signOutUser
 import com.example.ui.components.AdMobBannerAd
 import com.example.ui.components.DismissKeyboardOnBackHandler
 import com.example.ui.components.HomeLogSpeedDial
+import com.example.ui.components.ZevraMealSavedConfirmationToast
+import com.example.ui.components.ZevraMealSavedEvent
 import com.example.ui.components.ZevraSnackbar
 import com.example.ui.components.dismissSoftwareKeyboard
 import com.example.ui.components.isComposeOrWindowImeVisible
@@ -116,6 +118,7 @@ import com.example.ui.util.triggerConfirmationHaptic
 import com.example.update.AppUpdateManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -295,6 +298,14 @@ fun AppNavigation(
     var initialScannerMode by rememberSaveable { mutableIntStateOf(0) }
     var initialManualVoiceMode by rememberSaveable { mutableStateOf(false) }
     var isHomeLogMenuExpanded by remember { mutableStateOf(false) }
+    var latestMealSavedEvent by remember { mutableStateOf<ZevraMealSavedEvent?>(null) }
+
+    LaunchedEffect(latestMealSavedEvent?.id) {
+        if (latestMealSavedEvent != null) {
+            delay(3200L)
+            latestMealSavedEvent = null
+        }
+    }
 
     val navigateAfterMealEntry: (String?) -> Unit = { categoryToFocus ->
         autoLaunchCamera = false
@@ -816,7 +827,14 @@ fun AppNavigation(
                             val res = repository.addMeal(copied)
                             if (res.isSuccess) {
                                 triggerConfirmationHaptic(view)
-                                snackbarHostState.showSnackbar("Måltid kopierades till $targetDate")
+                                latestMealSavedEvent = ZevraMealSavedEvent(
+                                    mealName = copied.name,
+                                    mealType = copied.mealType,
+                                    calories = copied.calories,
+                                    proteinG = copied.protein,
+                                    carbsG = copied.carbs,
+                                    fatG = copied.fat
+                                )
                                 Result.success(Unit)
                             } else {
                                 val err = res.exceptionOrNull()
@@ -1096,7 +1114,14 @@ fun AppNavigation(
                             val res = repository.addMeal(meal)
                             if (res.isSuccess) {
                                 triggerConfirmationHaptic(view)
-                                snackbarHostState.showSnackbar("'${meal.name}' loggad i dagboken!")
+                                latestMealSavedEvent = ZevraMealSavedEvent(
+                                    mealName = meal.name,
+                                    mealType = meal.mealType,
+                                    calories = meal.calories,
+                                    proteinG = meal.protein,
+                                    carbsG = meal.carbs,
+                                    fatG = meal.fat
+                                )
                             } else {
                                 snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
                             }
@@ -1107,7 +1132,14 @@ fun AppNavigation(
                             val res = repository.addMealsBatch(mealsToLog)
                             if (res.isSuccess) {
                                 triggerConfirmationHaptic(view)
-                                snackbarHostState.showSnackbar("Hela dagsschemat (${mealsToLog.size} måltider) loggades!")
+                                latestMealSavedEvent = ZevraMealSavedEvent(
+                                    mealName = "Dagsschema (${mealsToLog.size} måltider)",
+                                    mealType = "dag",
+                                    calories = mealsToLog.sumOf { it.calories },
+                                    proteinG = mealsToLog.sumOf { it.protein },
+                                    carbsG = mealsToLog.sumOf { it.carbs },
+                                    fatG = mealsToLog.sumOf { it.fat }
+                                )
                                 currentScreen = Screen.Dashboard
                             } else {
                                 snackbarHostState.showSnackbar("Kunde inte logga kostschemat: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
@@ -1256,7 +1288,14 @@ fun AppNavigation(
                             val res = repository.addMeal(meal)
                             if (res.isSuccess) {
                                 triggerConfirmationHaptic(view)
-                                snackbarHostState.showSnackbar("Måltid '${meal.name}' sparad i dagboken!")
+                                latestMealSavedEvent = ZevraMealSavedEvent(
+                                    mealName = meal.name,
+                                    mealType = meal.mealType,
+                                    calories = meal.calories,
+                                    proteinG = meal.protein,
+                                    carbsG = meal.carbs,
+                                    fatG = meal.fat
+                                )
                                 pendingAnalysisResult = null
                                 pendingMealImageUrl = ""
                                 AiNutritionService.lastAnalysisResult = null
@@ -1306,11 +1345,24 @@ fun AppNavigation(
                         initialMealType = selectedMealCategoryForAdd,
                         allMeals = allMeals,
                         onVoiceMealAnalyzed = openVoiceMealReview,
+                        onOpenScannerMode = { scannerMode ->
+                            initialScannerMode = scannerMode
+                            autoLaunchCamera = true
+                            autoLaunchGallery = false
+                            currentScreen = Screen.LogFood
+                        },
                         onSaveMeal = { meal ->
                             val res = repository.addMeal(meal)
                             if (res.isSuccess) {
                                 triggerConfirmationHaptic(view)
-                                snackbarHostState.showSnackbar("'${meal.name}' loggad!")
+                                latestMealSavedEvent = ZevraMealSavedEvent(
+                                    mealName = meal.name,
+                                    mealType = meal.mealType,
+                                    calories = meal.calories,
+                                    proteinG = meal.protein,
+                                    carbsG = meal.carbs,
+                                    fatG = meal.fat
+                                )
                                 navigateAfterMealEntry(meal.mealType)
                             } else {
                                 snackbarHostState.showSnackbar("Kunde inte logga måltid: ${res.exceptionOrNull()?.localizedMessage ?: "Okänt fel"}")
@@ -1382,6 +1434,16 @@ fun AppNavigation(
                     }
                 )
             }
+
+            ZevraMealSavedConfirmationToast(
+                event = latestMealSavedEvent,
+                showViewDiaryAction = currentScreen != Screen.Diary,
+                onViewDiary = { currentScreen = Screen.Diary },
+                onDismiss = { latestMealSavedEvent = null },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 600.dp)
+            )
         }
     }
 }

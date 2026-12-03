@@ -1071,3 +1071,160 @@ fun ZevraAiLoadingCard(
         }
     }
 }
+
+data class ZevraMealSavedEvent(
+    val id: Long = System.currentTimeMillis(),
+    val mealName: String,
+    val mealType: String,
+    val calories: Int,
+    val proteinG: Double = 0.0,
+    val carbsG: Double = 0.0,
+    val fatG: Double = 0.0
+)
+
+/**
+ * Celebratory floating confirmation toast displayed at the top of the screen when a meal is
+ * successfully saved in Firestore. Auto-dismisses smoothly and never blocks interaction.
+ */
+@Composable
+fun ZevraMealSavedConfirmationToast(
+    event: ZevraMealSavedEvent?,
+    showViewDiaryAction: Boolean,
+    onViewDiary: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ZevraTheme.colors
+    val radii = ZevraTheme.radii
+
+    AnimatedVisibility(
+        visible = event != null,
+        enter = fadeIn(tween(180)) + androidx.compose.animation.slideInVertically(
+            initialOffsetY = { -it },
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        ),
+        exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(
+            targetOffsetY = { -it },
+            animationSpec = tween(160)
+        ),
+        modifier = modifier
+    ) {
+        if (event != null) {
+            val categoryLabel = when (event.mealType.lowercase()) {
+                "frukost" -> "Frukost"
+                "lunch" -> "Lunch"
+                "middag" -> "Middag"
+                "mellanmal" -> "Mellanmål"
+                else -> "Dagbok"
+            }
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .zevraRegistrationPulse(event.id)
+                    .clip(RoundedCornerShape(radii.cardHero))
+                    .clickable(onClick = onDismiss)
+                    .testTag("meal_saved_confirmation_banner"),
+                shape = RoundedCornerShape(radii.cardHero),
+                colors = CardDefaults.cardColors(containerColor = colors.surfaceElevated),
+                border = BorderStroke(1.2.dp, colors.brandPrimary.copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ZevraIconBadge(
+                        icon = Icons.Default.CheckCircle,
+                        tint = colors.onBrandPrimary,
+                        containerColor = colors.brandPrimary,
+                        size = 42.dp,
+                        iconSize = 24.dp,
+                        circular = true,
+                        contentDescription = "Måltid sparad"
+                    )
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Registrerad!",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceTint
+                            ) {
+                                Text(
+                                    text = categoryLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accentText,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = event.mealName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = "+${event.calories} kcal • P ${event.proteinG.toInt()}g • K ${event.carbsG.toInt()}g • F ${event.fatG.toInt()}g",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accentText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (showViewDiaryAction) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = colors.brandPrimary.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onDismiss()
+                                    onViewDiary()
+                                }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Dagbok",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.accentText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

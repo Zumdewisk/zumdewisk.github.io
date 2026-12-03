@@ -47,10 +47,10 @@ import com.example.data.model.AiMealCorrectionResult
 import com.example.data.model.FoodIngredient
 import com.example.data.repository.AiNutritionService
 import com.example.ui.components.KeyboardAwareModalBottomSheet
-import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraAiLoadingCard
+import com.example.ui.components.ZevraErrorState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraPrimaryButton
-import com.example.ui.components.ZevraStatusBanner
 import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.theme.ZevraTheme
 import kotlinx.coroutines.launch
@@ -255,12 +255,17 @@ fun AiCorrectionSheet(
                 }
             }
 
-            // Error banner
-            ZevraStatusBanner(
-                visible = !errorMessage.isNullOrBlank(),
-                message = errorMessage.orEmpty(),
-                type = ZevraBannerType.Error
-            )
+            if (isSubmitting) {
+                ZevraAiLoadingCard(
+                    title = "AI:n uppdaterar måltiden",
+                    subtitle = "Räknar om ingredienser, vikt och makron enligt din rättelse..."
+                )
+            } else if (!errorMessage.isNullOrBlank()) {
+                ZevraErrorState(
+                    title = "Rättelsen kunde inte slutföras",
+                    message = errorMessage.orEmpty()
+                )
+            }
 
             // Submit Button
             ZevraPrimaryButton(
