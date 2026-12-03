@@ -1,7 +1,6 @@
 package com.example.ui.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,8 +35,6 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -71,6 +68,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.MealItem
 import com.example.data.model.UserProfile
 import com.example.health.DailyActivityEnergySummary
+import com.example.ui.components.AppDatePickerDialog
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.stats.StreakDetails
 import com.example.ui.stats.StreakManager
 import com.example.ui.theme.CalorieOver
@@ -78,6 +81,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.triggerConfirmationHaptic
 
 @Composable
@@ -130,7 +134,7 @@ fun DashboardScreen(
         } catch (_: Exception) {
             java.time.LocalDate.now()
         }
-        com.example.ui.components.AppDatePickerDialog(
+        AppDatePickerDialog(
             initialDate = parsedInitial,
             onDateSelected = { newDate ->
                 onSelectDate(newDate)
@@ -156,15 +160,18 @@ fun DashboardScreen(
         }
     }
 
+    val zevraColors = ZevraTheme.colors
+    val zevraSpacing = ZevraTheme.spacing
+
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = zevraColors.background
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = zevraSpacing.screenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(zevraSpacing.sectionGap)
         ) {
             item {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -176,16 +183,17 @@ fun DashboardScreen(
                 ) {
                     Surface(
                         modifier = Modifier.weight(1f, fill = false),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                        shape = RoundedCornerShape(16.dp),
+                        color = zevraColors.surface,
+                        tonalElevation = if (zevraColors.isDark) 0.dp else 1.dp,
+                        shadowElevation = if (zevraColors.isDark) 0.dp else 1.dp
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
                                 onClick = onPreviousDay,
-                                modifier = Modifier.size(width = 40.dp, height = 48.dp)
+                                modifier = Modifier.size(width = 42.dp, height = 48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -196,25 +204,25 @@ fun DashboardScreen(
 
                             Row(
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         triggerConfirmationHaptic(view)
                                         showDatePickerDialog = true
                                     }
-                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
                                     .testTag("dashboard_date_picker_trigger"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DateRange,
                                     contentDescription = "Välj datum",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = zevraColors.accentText,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = formattedDateDisplay,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -223,7 +231,7 @@ fun DashboardScreen(
 
                             IconButton(
                                 onClick = onNextDay,
-                                modifier = Modifier.size(width = 40.dp, height = 48.dp)
+                                modifier = Modifier.size(width = 42.dp, height = 48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -250,12 +258,11 @@ fun DashboardScreen(
                     Surface(
                         modifier = Modifier
                             .height(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onOpenAiAssistant() }
                             .testTag("ai_assistant_top_button"),
-                        color = EmeraldPrimary.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
-                        shape = RoundedCornerShape(24.dp)
+                        color = zevraColors.surfaceTint,
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -264,17 +271,16 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = zevraColors.accentText,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Kostcoach",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false,
-                                color = MaterialTheme.colorScheme.primary
+                                color = zevraColors.accentText
                             )
                         }
                     }
@@ -283,19 +289,12 @@ fun DashboardScreen(
 
             // Calorie Ring & Breakdown Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ZevraCard(
+                    modifier = Modifier.zevraRegistrationPulse(consumedCalories),
+                    hero = true
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         CalorieCircularProgress(
@@ -312,7 +311,7 @@ fun DashboardScreen(
                             }
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -320,7 +319,7 @@ fun DashboardScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                color = zevraColors.surfaceSubtle,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
@@ -331,19 +330,18 @@ fun DashboardScreen(
                             ) {
                                 Text(
                                     text = if (showCalorieBreakdown) "Dölj fördelning" else "Visa fördelning",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = zevraColors.accentText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (showPercentageInRing) {
-                                    EmeraldPrimary.copy(alpha = 0.16f)
+                                    zevraColors.surfaceTint
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    zevraColors.surfaceSubtle
                                 },
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
@@ -355,10 +353,9 @@ fun DashboardScreen(
                             ) {
                                 Text(
                                     text = if (showPercentageInRing) "Visar: Procent (%)" else "Växla till %",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (showPercentageInRing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (showPercentageInRing) zevraColors.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -371,7 +368,7 @@ fun DashboardScreen(
                                     .fillMaxWidth()
                                     .padding(top = 12.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(EmeraldPrimary.copy(alpha = 0.08f))
+                                    .background(zevraColors.surfaceTint)
                                     .padding(12.dp)
                                     .testTag("calorie_breakdown_panel"),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -383,15 +380,13 @@ fun DashboardScreen(
                                 ) {
                                     Text(
                                         text = "Kalorifördelning",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = zevraColors.accentText
                                     )
                                     if (userProfile?.customMacrosEnabled == true) {
                                         Text(
                                             text = "Anpassat mål",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -421,14 +416,14 @@ fun DashboardScreen(
                                     DashboardBreakdownStep(
                                         label = "Ätit",
                                         value = "$consumedCalories",
-                                        valueColor = MaterialTheme.colorScheme.primary,
+                                        valueColor = zevraColors.accentText,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text("=", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     DashboardBreakdownStep(
                                         label = if (isOver) "Över" else "Kvar",
                                         value = "${kotlin.math.abs(remainingSigned)}",
-                                        valueColor = if (isOver) CalorieOver else EmeraldPrimary,
+                                        valueColor = if (isOver) CalorieOver else zevraColors.accentText,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -445,7 +440,7 @@ fun DashboardScreen(
                                 }
                                 Text(
                                     text = breakdownNote,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -459,35 +454,35 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(vertical = 10.dp),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(zevraColors.surfaceSubtle)
+                                .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             DashboardMetricItem(
                                 value = "$consumedCalories",
                                 label = "Ätit",
-                                valueColor = MaterialTheme.colorScheme.primary,
+                                valueColor = zevraColors.accentText,
                                 modifier = Modifier.weight(1f)
                             )
                             Box(
                                 modifier = Modifier
                                     .height(28.dp)
                                     .width(1.dp)
-                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                    .background(zevraColors.subtleOutline.copy(alpha = 0.6f))
                             )
                             DashboardMetricItem(
                                 value = "$remainingCalories",
                                 label = "Kvar",
-                                valueColor = if (consumedCalories > targetCalories) CalorieOver else EmeraldPrimary,
+                                valueColor = if (consumedCalories > targetCalories) CalorieOver else zevraColors.accentText,
                                 modifier = Modifier.weight(1f)
                             )
                             Box(
                                 modifier = Modifier
                                     .height(28.dp)
                                     .width(1.dp)
-                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                                    .background(zevraColors.subtleOutline.copy(alpha = 0.6f))
                             )
                             DashboardMetricItem(
                                 value = "$targetCalories",
@@ -499,7 +494,6 @@ fun DashboardScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // Macros row
                         MacroSummaryRow(
                             consumedProtein = consumedProtein,
                             targetProtein = targetProtein,
@@ -512,7 +506,7 @@ fun DashboardScreen(
                 }
             }
 
-            // Water Tracking Card (compact)
+            // Water Tracking Card
             item {
                 WaterTrackingCard(
                     currentMl = waterMl,
@@ -524,28 +518,21 @@ fun DashboardScreen(
 
             // Today's Meals Section Header
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Dagens måltider",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Visa dagbok ›",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onNavigateToDiary() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                }
+                ZevraSectionHeader(
+                    title = "Dagens måltider",
+                    subtitle = if (meals.isEmpty()) "Tryck på valfri måltid för att registrera" else "${meals.size} loggade idag • $consumedCalories kcal",
+                    trailing = {
+                        Text(
+                            text = "Visa dagbok ›",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = zevraColors.accentText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onNavigateToDiary() }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                )
             }
 
             // Category rows
@@ -581,20 +568,15 @@ fun DashboardScreen(
                 } else {
                     "Bygg egna recept eller generera dagsschema med Gemini AI"
                 }
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { onNavigateToRecipesAndPlans() }
-                        .testTag("dashboard_recipes_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f))
+                ZevraCard(
+                    modifier = Modifier.testTag("dashboard_recipes_card"),
+                    hero = true,
+                    highlighted = true,
+                    contentPadding = 16.dp,
+                    onClick = onNavigateToRecipesAndPlans
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -602,20 +584,13 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(EmeraldPrimary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            ZevraIconBadge(
+                                icon = Icons.AutoMirrored.Filled.MenuBook,
+                                tint = zevraColors.accentText,
+                                containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
+                                size = 44.dp,
+                                iconSize = 22.dp
+                            )
 
                             Spacer(modifier = Modifier.width(12.dp))
 
@@ -623,8 +598,9 @@ fun DashboardScreen(
                                 Text(
                                     text = "Recept & AI-kostschema",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = recipesSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
@@ -633,12 +609,12 @@ fun DashboardScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = EmeraldPrimary,
-                            contentColor = Color.Black
+                            color = zevraColors.brandPrimary,
+                            contentColor = zevraColors.onBrandPrimary
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -650,7 +626,7 @@ fun DashboardScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Öppna", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Öppna", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -791,11 +767,10 @@ private fun StreakDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
+                    ZevraSubtleSurface(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
                         color = MacroCarbs.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.3f))
+                        radius = 16.dp
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -803,23 +778,22 @@ private fun StreakDetailsDialog(
                         ) {
                             Text(
                                 text = "${details.currentStreakDays} d",
-                                fontSize = 20.sp,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MacroCarbs
                             )
                             Text(
                                 text = "Nuvarande svit",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    Surface(
+                    ZevraSubtleSurface(
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        color = EmeraldPrimary.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f))
+                        color = ZevraTheme.colors.surfaceTint,
+                        radius = 16.dp
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -827,13 +801,13 @@ private fun StreakDetailsDialog(
                         ) {
                             Text(
                                 text = "${details.longestStreakDays} d",
-                                fontSize = 20.sp,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = ZevraTheme.colors.accentText
                             )
                             Text(
                                 text = "Längsta svit",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -965,44 +939,32 @@ private fun MealCategoryCard(
     itemsCount: Int,
     onAdd: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { onAdd() },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+    val zevraColors = ZevraTheme.colors
+    ZevraCard(
+        modifier = Modifier.zevraRegistrationPulse(itemsCount to calories),
+        hero = false,
+        contentPadding = 12.dp,
+        onClick = onAdd
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                .padding(start = 2.dp, end = 0.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (calories > 0) EmeraldPrimary.copy(alpha = 0.14f)
-                            else accentColor.copy(alpha = 0.12f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (calories > 0) Icons.Default.Check else icon,
-                        contentDescription = null,
-                        tint = if (calories > 0) MaterialTheme.colorScheme.primary else accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ZevraIconBadge(
+                    icon = if (calories > 0) Icons.Default.Check else icon,
+                    tint = if (calories > 0) zevraColors.accentText else accentColor,
+                    containerColor = if (calories > 0) {
+                        zevraColors.brandPrimary.copy(alpha = 0.15f)
+                    } else {
+                        accentColor.copy(alpha = 0.12f)
+                    },
+                    size = 42.dp,
+                    iconSize = 20.dp
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -1010,7 +972,6 @@ private fun MealCategoryCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -1020,7 +981,7 @@ private fun MealCategoryCard(
                             "Ingen mat loggad"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (calories > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (calories > 0) zevraColors.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (calories > 0) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
@@ -1036,14 +997,14 @@ private fun MealCategoryCard(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(EmeraldPrimary.copy(alpha = 0.14f)),
+                        .background(zevraColors.brandPrimary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Lägg till $title",
                         modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = zevraColors.accentText
                     )
                 }
             }

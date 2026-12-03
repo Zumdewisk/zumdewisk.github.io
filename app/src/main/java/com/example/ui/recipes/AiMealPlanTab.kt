@@ -1,9 +1,7 @@
 package com.example.ui.recipes
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,19 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -50,22 +41,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.AiDailyMealPlan
 import com.example.data.model.MealItem
 import com.example.data.model.PlannedMeal
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
-import com.example.ui.theme.CalorieOver
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.formatMacroDecimal
 import kotlinx.coroutines.launch
 
@@ -92,6 +89,7 @@ fun AiMealPlanTab(
     onLogSingleMeal: suspend (MealItem) -> Result<String>
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     val isMinor = (userProfile?.age ?: 28) < 18
     val minAllowedCalories = if (isMinor) 1400 else 1000
 
@@ -113,47 +111,18 @@ fun AiMealPlanTab(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .background(EmeraldPrimary.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "AI-kostschemagenerator",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Anpassat svenskt dagsschema med Gemini AI",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+            Spacer(modifier = Modifier.height(6.dp))
+            ZevraCard(hero = true) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ZevraSectionHeader(
+                        title = "AI-kostschemagenerator",
+                        subtitle = "Anpassat svenskt dagsschema med AI",
+                        leadingIcon = Icons.Default.AutoAwesome,
+                        leadingTint = zevraColors.accentText
+                    )
 
                     OutlinedTextField(
                         value = caloriesInput,
@@ -163,6 +132,7 @@ fun AiMealPlanTab(
                         label = { Text("Dagligt kalorimål (kcal)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("meal_plan_calories_input")
@@ -172,7 +142,7 @@ fun AiMealPlanTab(
                         Text(
                             text = "Eftersom du är under 18 år rekommenderas minst $minAllowedCalories kcal/dag med fokus på näringsrik tillväxt utan kaloriunderskott.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = zevraColors.accentText
                         )
                     }
 
@@ -180,7 +150,7 @@ fun AiMealPlanTab(
                         Text(
                             text = "Antal måltider per dag",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
@@ -191,10 +161,10 @@ fun AiMealPlanTab(
                                 FilterChip(
                                     selected = mealsPerDay == count,
                                     onClick = { mealsPerDay = count },
-                                    label = { Text("$count måltider", fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                                    label = { Text("$count st", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary,
-                                        selectedLabelColor = Color.Black
+                                        selectedContainerColor = zevraColors.brandPrimary,
+                                        selectedLabelColor = zevraColors.onBrandPrimary
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
@@ -206,7 +176,7 @@ fun AiMealPlanTab(
                         Text(
                             text = "Kostpreferenser",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(
@@ -224,10 +194,10 @@ fun AiMealPlanTab(
                                             selectedPreferences + pref
                                         }
                                     },
-                                    label = { Text(pref, fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                                    label = { Text(pref, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary,
-                                        selectedLabelColor = Color.Black
+                                        selectedContainerColor = zevraColors.brandPrimary,
+                                        selectedLabelColor = zevraColors.onBrandPrimary
                                     )
                                 )
                             }
@@ -239,11 +209,13 @@ fun AiMealPlanTab(
                         onValueChange = { customNotes = it },
                         label = { Text("Extra önskemål (t.ex. inga nötter, gillar lax)") },
                         maxLines = 2,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     val parsedCalories = caloriesInput.toIntOrNull()?.coerceIn(minAllowedCalories, 6000)
-                    Button(
+                    ZevraPrimaryButton(
+                        text = "Generera kostschema med AI",
                         onClick = {
                             if (parsedCalories != null && !isGenerating) {
                                 isGenerating = true
@@ -269,80 +241,38 @@ fun AiMealPlanTab(
                             }
                         },
                         enabled = parsedCalories != null && !isGenerating,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("generate_meal_plan_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
-                        )
-                    ) {
-                        if (isGenerating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = Color.Black
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text("Gemini skapar ditt dagsschema...", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Generera kostschema med AI", fontWeight = FontWeight.Bold)
-                        }
-                    }
+                        isLoading = isGenerating,
+                        loadingText = "Skapar ditt dagsschema...",
+                        icon = Icons.Default.AutoAwesome,
+                        modifier = Modifier.testTag("generate_meal_plan_button")
+                    )
                 }
             }
         }
 
         if (!errorMessage.isNullOrBlank()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CalorieOver.copy(alpha = 0.12f)),
-                    border = BorderStroke(1.dp, CalorieOver.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            tint = CalorieOver
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+                ZevraStatusBanner(
+                    visible = true,
+                    message = errorMessage ?: "",
+                    type = ZevraBannerType.Error
+                )
             }
         }
 
         val plan = generatedPlan
         if (plan != null) {
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                ZevraCard(
+                    hero = true,
+                    highlighted = true,
+                    modifier = Modifier.zevraRegistrationPulse(plan.planTitle)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = plan.planTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = zevraColors.accentText
                         )
                         if (plan.summary.isNotBlank()) {
                             Text(
@@ -352,32 +282,36 @@ fun AiMealPlanTab(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .padding(vertical = 10.dp, horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        ZevraSubtleSurface(
+                            color = zevraColors.surfaceSubtle,
+                            radius = 14.dp,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            MacroMiniStat("Totalt", "${plan.totalCalories} kcal", MaterialTheme.colorScheme.primary)
-                            MacroMiniStat("Protein", "${formatMacroDecimal(plan.totalProteinG)}g", MacroProtein)
-                            MacroMiniStat("Kolh.", "${formatMacroDecimal(plan.totalCarbsG)}g", MacroCarbs)
-                            MacroMiniStat("Fett", "${formatMacroDecimal(plan.totalFatG)}g", MacroFat)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                MacroMiniStat("Totalt", "${plan.totalCalories} kcal", zevraColors.accentText)
+                                MacroMiniStat("Protein", "${formatMacroDecimal(plan.totalProteinG)}g", MacroProtein)
+                                MacroMiniStat("Kolh.", "${formatMacroDecimal(plan.totalCarbsG)}g", MacroCarbs)
+                                MacroMiniStat("Fett", "${formatMacroDecimal(plan.totalFatG)}g", MacroFat)
+                            }
                         }
 
-                        if (!planLogError.isNullOrBlank()) {
-                            Text(
-                                text = planLogError!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+                        ZevraStatusBanner(
+                            visible = !planLogError.isNullOrBlank(),
+                            message = planLogError ?: "",
+                            type = ZevraBannerType.Error
+                        )
 
-                        Button(
+                        ZevraPrimaryButton(
+                            text = if (fullPlanLogged) {
+                                "Dagsschemat loggat!"
+                            } else {
+                                "Logga hela dagsschemat (${plan.meals.size} måltider)"
+                            },
                             onClick = {
                                 if (!fullPlanLogged && !isLoggingFullPlan) {
                                     isLoggingFullPlan = true
@@ -395,53 +329,24 @@ fun AiMealPlanTab(
                                 }
                             },
                             enabled = !fullPlanLogged && !isLoggingFullPlan,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("log_full_meal_plan_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = Color.Black
-                            )
-                        ) {
-                            if (isLoggingFullPlan) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.Black
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Loggar dagsschema...", fontWeight = FontWeight.Bold)
-                            } else {
-                                Icon(
-                                    imageVector = if (fullPlanLogged) Icons.Default.Check else Icons.Default.Add,
-                                    contentDescription = null
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (fullPlanLogged) {
-                                        "Dagsschemat loggat!"
-                                    } else {
-                                        "Logga hela dagsschemat (${plan.meals.size} måltider)"
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
+                            isLoading = isLoggingFullPlan,
+                            loadingText = "Loggar dagsschema...",
+                            icon = if (fullPlanLogged) Icons.Default.Check else Icons.Default.Add,
+                            modifier = Modifier.testTag("log_full_meal_plan_button")
+                        )
 
                         val context = LocalContext.current
-                        OutlinedButton(
+                        ZevraSecondaryButton(
+                            text = "Dela kostschema / Exportera",
+                            icon = Icons.Default.Share,
                             onClick = {
                                 val shareText = buildString {
-                                    appendLine("📅 AI-genererat kostschema: ${plan.planTitle}")
+                                    appendLine("Kostschema: ${plan.planTitle}")
                                     appendLine("Totalt: ${plan.totalCalories} kcal (P: ${plan.totalProteinG}g, K: ${plan.totalCarbsG}g, F: ${plan.totalFatG}g)")
                                     plan.meals.forEach { meal ->
                                         appendLine("• ${meal.mealType.uppercase()}: ${meal.dishName} (${meal.calories} kcal)")
                                     }
-                                    appendLine("Dela detta kostschema via Zevra!")
+                                    appendLine("Delat via Zevra")
                                 }
                                 val sendIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
@@ -450,16 +355,8 @@ fun AiMealPlanTab(
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Dela kostschema"))
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f))
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, tint = EmeraldPrimary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Dela kostschema / Exportera", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -484,20 +381,13 @@ private fun PlannedMealCard(
     onLogSingleMeal: suspend () -> Result<String>
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var isLogging by remember(meal) { mutableStateOf(false) }
     var loggedIndividually by remember(meal) { mutableStateOf(false) }
     var logError by remember(meal) { mutableStateOf<String?>(null) }
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+    ZevraCard(hero = false, contentPadding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -505,21 +395,23 @@ private fun PlannedMealCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = EmeraldPrimary.copy(alpha = 0.14f)
+                    color = zevraColors.brandPrimary.copy(alpha = 0.14f)
                 ) {
                     Text(
                         text = meal.mealLabel,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = zevraColors.accentText,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 Text(
                     text = "${meal.calories} kcal",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = zevraColors.accentText
                 )
             }
 
@@ -534,7 +426,7 @@ private fun PlannedMealCard(
                 Text(
                     text = meal.dishName,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
@@ -548,8 +440,7 @@ private fun PlannedMealCard(
 
             Text(
                 text = "P: ${formatMacroDecimal(meal.proteinG)}g • K: ${formatMacroDecimal(meal.carbsG)}g • F: ${formatMacroDecimal(meal.fatG)}g",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
@@ -565,14 +456,11 @@ private fun PlannedMealCard(
                 }
             }
 
-            if (!logError.isNullOrBlank()) {
-                Text(
-                    text = logError!!,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
+            ZevraStatusBanner(
+                visible = !logError.isNullOrBlank(),
+                message = logError ?: "",
+                type = ZevraBannerType.Error
+            )
 
             OutlinedButton(
                 onClick = {
@@ -595,12 +483,12 @@ private fun PlannedMealCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(14.dp)
             ) {
                 if (isLogging) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sparar...", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Sparar...", style = MaterialTheme.typography.labelLarge)
                 } else {
                     Icon(
                         imageVector = if (loggedIndividually) Icons.Default.Check else Icons.Default.Add,
@@ -610,8 +498,7 @@ private fun PlannedMealCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (loggedIndividually) "Måltid loggad" else "Logga bara denna måltid",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
             }

@@ -59,6 +59,8 @@ import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroFiber
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.OnEmeraldPrimary
+import com.example.ui.theme.ZevraTheme
 
 private data class LogSpeedDialOption(
     val label: String,
@@ -100,7 +102,7 @@ fun HomeLogSpeedDial(
                 subtitle = "Fota tallriken",
                 icon = Icons.Default.PhotoCamera,
                 containerColor = EmeraldPrimary,
-                iconTint = Color.Black,
+                iconTint = OnEmeraldPrimary,
                 testTag = "log_option_ai_camera",
                 onClick = onSelectAiCamera
             ),
@@ -118,7 +120,7 @@ fun HomeLogSpeedDial(
                 subtitle = "Skanna näringsvärde",
                 icon = Icons.Default.ReceiptLong,
                 containerColor = MacroCarbs,
-                iconTint = Color.Black,
+                iconTint = OnEmeraldPrimary,
                 testTag = "log_option_table",
                 onClick = onSelectNutritionTable
             ),
@@ -217,28 +219,23 @@ fun HomeLogSpeedDial(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 4.dp,
-                            shadowElevation = 6.dp,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            )
+                            color = ZevraTheme.colors.surface,
+                            tonalElevation = 2.dp,
+                            shadowElevation = 6.dp
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                                 horizontalAlignment = Alignment.End
                             ) {
                                 Text(
                                     text = option.label,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                                 Text(
                                     text = option.subtitle,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
@@ -270,8 +267,8 @@ fun HomeLogSpeedDial(
             FloatingActionButton(
                 onClick = { onExpandedChange(!expanded) },
                 shape = CircleShape,
-                containerColor = if (expanded) MaterialTheme.colorScheme.surface else EmeraldPrimary,
-                contentColor = if (expanded) MaterialTheme.colorScheme.onSurface else Color.Black,
+                containerColor = if (expanded) ZevraTheme.colors.surface else ZevraTheme.colors.brandPrimary,
+                contentColor = if (expanded) MaterialTheme.colorScheme.onSurface else ZevraTheme.colors.onBrandPrimary,
                 elevation = FloatingActionButtonDefaults.elevation(
                     defaultElevation = 8.dp,
                     pressedElevation = 12.dp

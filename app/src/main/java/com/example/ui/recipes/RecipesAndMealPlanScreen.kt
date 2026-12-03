@@ -1,10 +1,9 @@
 package com.example.ui.recipes
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,24 +24,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,29 +46,36 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.AiDailyMealPlan
 import com.example.data.model.MealItem
 import com.example.data.model.Recipe
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.theme.CalorieOver
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroFiber
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.formatMacroDecimal
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,11 +101,12 @@ fun RecipesAndMealPlanScreen(
     var deletingRecipeId by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("Recept & Kostschema", fontWeight = FontWeight.Bold)
+                        Text("Recept & Kostschema", style = MaterialTheme.typography.titleLarge)
                         Text(
                             text = formattedDateDisplay,
                             style = MaterialTheme.typography.bodySmall,
@@ -138,36 +139,23 @@ fun RecipesAndMealPlanScreen(
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Mina recept (${recipes.size})", fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    },
-                    modifier = Modifier.testTag("tab_my_recipes")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("AI-kostschema", fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    },
-                    modifier = Modifier.testTag("tab_ai_meal_plan")
-                )
-            }
+            ZevraSegmentedTabs(
+                tabs = listOf(
+                    ZevraSegmentTab(
+                        title = "Mina recept (${recipes.size})",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        testTag = "tab_my_recipes"
+                    ),
+                    ZevraSegmentTab(
+                        title = "AI-kostschema",
+                        icon = Icons.Default.AutoAwesome,
+                        testTag = "tab_ai_meal_plan"
+                    )
+                ),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
             when (selectedTab) {
                 0 -> MyRecipesTab(
@@ -251,55 +239,43 @@ private fun MyRecipesTab(
     onLogRecipe: (Recipe) -> Unit,
     onDeleteRecipe: (String) -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
+            Spacer(modifier = Modifier.height(6.dp))
+            ZevraPrimaryButton(
+                text = "Skapa nytt recept",
                 onClick = onCreateNew,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("create_recipe_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = Color.Black
-                )
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Skapa nytt recept", fontWeight = FontWeight.Bold)
-            }
+                icon = Icons.Default.Add,
+                modifier = Modifier.testTag("create_recipe_button")
+            )
         }
 
         if (recipes.isEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                ZevraCard(hero = true) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
+                        ZevraIconBadge(
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            tint = zevraColors.accentText,
+                            containerColor = zevraColors.brandPrimary.copy(alpha = 0.14f),
+                            size = 48.dp,
+                            iconSize = 24.dp,
+                            circular = true
                         )
                         Text(
                             text = "Inga sparade recept ännu",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Bygg egna favoriträtter av svenska livsmedel, ange antal portioner och få kalorier samt makron per portion automatiskt.",
@@ -335,17 +311,14 @@ private fun RecipeCard(
     onDelete: () -> Unit
 ) {
     val ingredients = remember(recipe.itemsJson) { recipe.ingredients() }
+    val zevraColors = ZevraTheme.colors
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
+    ZevraCard(
+        hero = false,
+        contentPadding = 16.dp,
+        modifier = Modifier.zevraRegistrationPulse(recipe.recipeId.ifBlank { recipe.id })
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,7 +328,7 @@ private fun RecipeCard(
                     Text(
                         text = recipe.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${recipe.servings} portioner • ${ingredients.size} ingredienser",
@@ -369,7 +342,7 @@ private fun RecipeCard(
                     IconButton(
                         onClick = {
                             val shareText = buildString {
-                                appendLine("🍽️ Recept: ${recipe.name}")
+                                appendLine("Recept: ${recipe.name}")
                                 appendLine("Portioner: ${recipe.servings}")
                                 appendLine("Kalorier per portion: ${recipe.perServingCalories()} kcal")
                                 appendLine("Protein: ${formatMacroDecimal(recipe.perServingProtein())}g | Kolh: ${formatMacroDecimal(recipe.perServingCarbs())}g | Fett: ${formatMacroDecimal(recipe.perServingFat())}g")
@@ -377,7 +350,7 @@ private fun RecipeCard(
                                 ingredients.forEach { ing ->
                                     appendLine("  - ${ing.name}: ${ing.amountGrams}g (${ing.calories} kcal)")
                                 }
-                                appendLine("Dela detta recept via Zevra!")
+                                appendLine("Delat via Zevra")
                             }
                             val sendIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
@@ -391,7 +364,7 @@ private fun RecipeCard(
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = "Dela ${recipe.name}",
-                            tint = EmeraldPrimary
+                            tint = zevraColors.accentText
                         )
                     }
                     IconButton(
@@ -401,7 +374,7 @@ private fun RecipeCard(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Redigera ${recipe.name}",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = zevraColors.accentText
                         )
                     }
                     IconButton(
@@ -430,18 +403,18 @@ private fun RecipeCard(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            ZevraSubtleSurface(
+                color = zevraColors.surfaceSubtle,
+                radius = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp, horizontal = 10.dp),
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    MacroMiniStat("Per port", "${recipe.perServingCalories()} kcal", MaterialTheme.colorScheme.primary)
+                    MacroMiniStat("Per port", "${recipe.perServingCalories()} kcal", zevraColors.accentText)
                     MacroMiniStat("Protein", "${formatMacroDecimal(recipe.perServingProtein())}g", MacroProtein)
                     MacroMiniStat("Kolh.", "${formatMacroDecimal(recipe.perServingCarbs())}g", MacroCarbs)
                     MacroMiniStat("Fett", "${formatMacroDecimal(recipe.perServingFat())}g", MacroFat)
@@ -463,15 +436,15 @@ private fun RecipeCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary.copy(alpha = 0.16f),
-                    contentColor = MaterialTheme.colorScheme.primary
+                    containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
+                    contentColor = zevraColors.accentText
                 )
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Logga portion i dagboken", fontWeight = FontWeight.Bold)
+                Text("Logga portion i dagboken", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -485,6 +458,7 @@ private fun LogRecipePortionDialog(
     onConfirm: suspend (MealItem) -> Result<String>
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var selectedMealType by remember { mutableStateOf("lunch") }
     var portionsEaten by remember { mutableDoubleStateOf(1.0) }
     var isSaving by remember { mutableStateOf(false) }
@@ -494,7 +468,9 @@ private fun LogRecipePortionDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("Logga ${recipe.name}", fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = zevraColors.surface,
+        title = { Text("Logga ${recipe.name}", style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -517,8 +493,8 @@ private fun LogRecipePortionDialog(
                             onClick = { if (!isSaving) selectedMealType = key },
                             label = { Text(label, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.Black
+                                selectedContainerColor = zevraColors.brandPrimary,
+                                selectedLabelColor = zevraColors.onBrandPrimary
                             )
                         )
                     }
@@ -539,21 +515,18 @@ private fun LogRecipePortionDialog(
                             onClick = { if (!isSaving) portionsEaten = qty },
                             label = { Text("${qty.toString().replace('.', ',')} port", maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.Black
+                                selectedContainerColor = zevraColors.brandPrimary,
+                                selectedLabelColor = zevraColors.onBrandPrimary
                             )
                         )
                     }
                 }
 
-                if (!saveError.isNullOrBlank()) {
-                    Text(
-                        text = saveError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+                ZevraStatusBanner(
+                    visible = !saveError.isNullOrBlank(),
+                    message = saveError ?: "",
+                    type = ZevraBannerType.Error
+                )
             }
         },
         confirmButton = {
@@ -572,17 +545,18 @@ private fun LogRecipePortionDialog(
                     }
                 },
                 enabled = !isSaving,
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = Color.Black
+                    containerColor = zevraColors.brandPrimary,
+                    contentColor = zevraColors.onBrandPrimary
                 )
             ) {
                 if (isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = zevraColors.onBrandPrimary)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Sparar...", fontWeight = FontWeight.Bold)
+                    Text("Sparar...", style = MaterialTheme.typography.labelLarge)
                 } else {
-                    Text("Logga ($previewKcal kcal)", fontWeight = FontWeight.Bold)
+                    Text("Logga ($previewKcal kcal)", style = MaterialTheme.typography.labelLarge)
                 }
             }
         },

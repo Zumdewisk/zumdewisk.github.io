@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,33 +20,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,12 +51,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -78,8 +69,15 @@ import com.example.data.diagnostics.AiDiagnosticsService
 import com.example.data.diagnostics.AppCheckDiagnostics
 import com.example.data.diagnostics.VisionTestResult
 import com.example.data.repository.AiNutritionService
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.KeyboardAwareDialogBackHandler
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.theme.ZevraTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -91,8 +89,10 @@ fun AiDiagnosticsDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val diagnosticsService = remember { AiDiagnosticsService(aiNutritionService) }
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: App Check, 1: Resursbild, 2: Kamerabild
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: App Check, 1: Testbild, 2: Kamera, 3: JSON
 
     var appCheckDiag by remember { mutableStateOf<AppCheckDiagnostics?>(null) }
     var isCheckingAppCheck by remember { mutableStateOf(false) }
@@ -130,15 +130,15 @@ fun AiDiagnosticsDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.92f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp
+            shape = RoundedCornerShape(zevraRadii.sheet),
+            color = zevraColors.surface,
+            tonalElevation = if (zevraColors.isDark) 0.dp else 4.dp
         ) {
-            com.example.ui.components.KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
+            KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp)
+                    .padding(16.dp)
             ) {
                 // Header Row
                 Row(
@@ -146,27 +146,23 @@ fun AiDiagnosticsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPrimary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Security,
-                                contentDescription = null,
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ZevraIconBadge(
+                            icon = Icons.Default.Security,
+                            size = 38.dp,
+                            iconSize = 20.dp,
+                            circular = true
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "AI- och App Check-diagnostik",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Felsök Firebase, App Check, AI och bildflöde",
@@ -176,42 +172,26 @@ fun AiDiagnosticsDialog(
                         }
                     }
 
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Stäng")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Tabs
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    contentColor = EmeraldDark
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("App Check", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Testbild", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        text = { Text("Kamera", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-                    )
-                    Tab(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        text = { Text("JSON-test", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
-                    )
-                }
+                ZevraSegmentedTabs(
+                    tabs = listOf(
+                        ZevraSegmentTab(title = "App Check"),
+                        ZevraSegmentTab(title = "Testbild"),
+                        ZevraSegmentTab(title = "Kamera"),
+                        ZevraSegmentTab(title = "JSON")
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it }
+                )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Tab Content
                 Box(modifier = Modifier.weight(1f)) {
@@ -317,9 +297,13 @@ fun AiDiagnosticsDialog(
                 // Bottom Action: Run All Tests in Sequence
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    ZevraSecondaryButton(
+                        text = "Kopiera logg",
+                        icon = Icons.Default.ContentCopy,
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val report = buildString {
@@ -332,16 +316,13 @@ fun AiDiagnosticsDialog(
                             }
                             clipboard.setPrimaryClip(ClipData.newPlainText("AI Diagnostics", report))
                             Toast.makeText(context, "Diagnostikrapport kopierad till urklipp!", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Kopiera logg", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
+                        }
+                    )
 
-                    Button(
+                    ZevraPrimaryButton(
+                        text = "Kör alla tester",
+                        icon = Icons.Default.PlayArrow,
+                        modifier = Modifier.weight(1.35f),
                         onClick = {
                             coroutineScope.launch {
                                 isCheckingAppCheck = true
@@ -370,15 +351,8 @@ fun AiDiagnosticsDialog(
                                     }
                                 }
                             }
-                        },
-                        modifier = Modifier.weight(1.5f),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Kör alla tester", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -394,26 +368,31 @@ private fun AppCheckTabContent(
     onSaveCustomToken: () -> Unit,
     onRefresh: () -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+    val allHealthy = appCheckDiag?.standardTokenSuccess == true && appCheckDiag.limitedUseTokenSuccess
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = when {
-                        appCheckDiag == null -> MaterialTheme.colorScheme.surfaceVariant
-                        appCheckDiag.standardTokenSuccess && appCheckDiag.limitedUseTokenSuccess -> EmeraldPrimary.copy(alpha = 0.15f)
-                        else -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                    }
-                ),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (appCheckDiag?.standardTokenSuccess == true) EmeraldPrimary else MaterialTheme.colorScheme.error
-                )
+            val statusContainer = when {
+                appCheckDiag == null -> zevraColors.surfaceSubtle
+                allHealthy -> zevraColors.successContainer
+                else -> MaterialTheme.colorScheme.errorContainer
+            }
+            val statusInk = when {
+                appCheckDiag == null -> MaterialTheme.colorScheme.onSurface
+                allHealthy -> zevraColors.onSuccessContainer
+                else -> MaterialTheme.colorScheme.onErrorContainer
+            }
+            ZevraSubtleSurface(
+                modifier = Modifier.fillMaxWidth(),
+                color = statusContainer,
+                radius = zevraRadii.card
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = when {
@@ -422,13 +401,14 @@ private fun AppCheckTabContent(
                                 else -> Icons.Default.Error
                             },
                             contentDescription = null,
-                            tint = if (appCheckDiag?.standardTokenSuccess == true) EmeraldPrimary else MaterialTheme.colorScheme.error
+                            tint = statusInk
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isLoading) "Verifierar mot Firebase-servrar..." else "App Check-status",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                            color = statusInk
                         )
                     }
 
@@ -436,7 +416,8 @@ private fun AppCheckTabContent(
 
                     Text(
                         text = appCheckDiag?.diagnosis ?: "Tryck på uppdateringsknappen nedan för att verifiera App Check mot Firebase.",
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusInk,
                         lineHeight = 18.sp
                     )
 
@@ -444,9 +425,9 @@ private fun AppCheckTabContent(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "HTTP-statuskod: ${appCheckDiag.httpStatusCode}",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.error
+                            color = statusInk
                         )
                     }
                 }
@@ -454,24 +435,33 @@ private fun AppCheckTabContent(
         }
 
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(16.dp)
+            ZevraSubtleSurface(
+                modifier = Modifier.fillMaxWidth(),
+                color = zevraColors.surfaceSubtle,
+                radius = zevraRadii.card
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Detaljerad information:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("• Projekt: ${appCheckDiag?.projectId ?: "..."}", fontSize = 12.sp)
-                    Text("• Byggläge: ${appCheckDiag?.buildVariant ?: "..."}", fontSize = 12.sp)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Detaljerad information",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text("• Projekt: ${appCheckDiag?.projectId ?: "..."}", style = MaterialTheme.typography.bodySmall)
+                    Text("• Byggläge: ${appCheckDiag?.buildVariant ?: "..."}", style = MaterialTheme.typography.bodySmall)
                     if (BuildConfig.DEBUG) {
-                        Text("• Debug-token sparad: ${if (appCheckDiag?.hasDebugSecretStored == true) "Ja (${appCheckDiag.debugSecretDisplay})" else "Nej"}", fontSize = 12.sp)
+                        Text(
+                            text = "• Debug-token sparad: ${if (appCheckDiag?.hasDebugSecretStored == true) "Ja (${appCheckDiag.debugSecretDisplay})" else "Nej"}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
-                    Text("• Standard token: ${appCheckDiag?.standardTokenDetails ?: "Ej testad"}", fontSize = 12.sp)
-                    Text("• Limited-use token: ${appCheckDiag?.limitedUseTokenDetails ?: "Ej testad"}", fontSize = 12.sp)
+                    Text("• Standard token: ${appCheckDiag?.standardTokenDetails ?: "Ej testad"}", style = MaterialTheme.typography.bodySmall)
+                    Text("• Limited-use token: ${appCheckDiag?.limitedUseTokenDetails ?: "Ej testad"}", style = MaterialTheme.typography.bodySmall)
 
                     if (appCheckDiag?.errorMessage != null) {
                         Text(
                             text = "• Fel: ${appCheckDiag.errorMessage}",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -481,15 +471,21 @@ private fun AppCheckTabContent(
 
         if (BuildConfig.DEBUG) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                    shape = RoundedCornerShape(16.dp)
+                ZevraSubtleSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = zevraColors.surfaceSubtle,
+                    radius = zevraRadii.card
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Manuell hantering av debug-token:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Manuell hantering av debug-token",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Text(
                             "Om du har en registrerad debug-token i Firebase Console kan du klistra in den här och spara:",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
@@ -499,40 +495,35 @@ private fun AppCheckTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text("Klistra in ny token (dold text)...", fontSize = 12.sp) },
                             singleLine = true,
+                            shape = RoundedCornerShape(zevraRadii.pill),
                             visualTransformation = PasswordVisualTransformation(),
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                         )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onSaveCustomToken,
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ZevraPrimaryButton(
+                                text = "Spara och aktivera",
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("Spara och aktivera", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                            }
+                                onClick = onSaveCustomToken
+                            )
 
-                            OutlinedButton(
-                                onClick = onRefresh,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Uppdatera status", modifier = Modifier.size(16.dp))
-                            }
+                            ZevraSecondaryButton(
+                                text = "Uppdatera",
+                                icon = Icons.Default.Refresh,
+                                onClick = onRefresh
+                            )
                         }
                     }
                 }
             }
         } else {
             item {
-                OutlinedButton(
-                    onClick = onRefresh,
+                ZevraSecondaryButton(
+                    text = "Uppdatera Play Integrity-status",
+                    icon = Icons.Default.Refresh,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Uppdatera Play Integrity-status", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                }
+                    onClick = onRefresh
+                )
             }
         }
     }
@@ -544,24 +535,28 @@ private fun ResourceVisionTabContent(
     isLoading: Boolean,
     onRunTest: () -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp)
+            ZevraSubtleSurface(
+                modifier = Modifier.fillMaxWidth(),
+                color = zevraColors.surfaceSubtle,
+                radius = zevraRadii.card
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_salmon_plate),
                         contentDescription = "Testbild Lax",
                         modifier = Modifier
-                            .size(70.dp)
+                            .size(68.dp)
                             .clip(RoundedCornerShape(12.dp)),
                         contentScale = ContentScale.Crop
                     )
@@ -569,20 +564,37 @@ private fun ResourceVisionTabContent(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("img_salmon_plate.jpg", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Fristående resursbild (lax, potatis, sparris). Används för att testa Gemini Vision utan kamera.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "img_salmon_plate.jpg",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Fristående resursbild (lax, potatis, sparris). Testar Gemini Vision utan kamera.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
                         onClick = onRunTest,
                         enabled = !isLoading,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black)
+                        shape = RoundedCornerShape(zevraRadii.pill),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = zevraColors.brandPrimary,
+                            contentColor = zevraColors.onBrandPrimary
+                        )
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = zevraColors.onBrandPrimary
+                            )
                         } else {
-                            Text("Kör test", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Kör test", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -591,50 +603,59 @@ private fun ResourceVisionTabContent(
 
         if (testResult != null) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (testResult.isSuccess) EmeraldPrimary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (testResult.isSuccess) EmeraldPrimary else MaterialTheme.colorScheme.error)
+                val containerBg = if (testResult.isSuccess) zevraColors.successContainer else MaterialTheme.colorScheme.errorContainer
+                val contentInk = if (testResult.isSuccess) zevraColors.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+                ZevraSubtleSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = containerBg,
+                    radius = zevraRadii.card
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = if (testResult.isSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
                                 contentDescription = null,
-                                tint = if (testResult.isSuccess) EmeraldPrimary else MaterialTheme.colorScheme.error
+                                tint = contentInk
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (testResult.isSuccess) "AI-bildanalys lyckades!" else "AI-bildanalys misslyckades",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                color = contentInk
                             )
                         }
 
-                        Text(testResult.diagnosis, fontSize = 13.sp)
+                        Text(testResult.diagnosis, style = MaterialTheme.typography.bodySmall, color = contentInk)
 
-                        Divider(modifier = Modifier.padding(vertical = 4.dp))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = contentInk.copy(alpha = 0.2f)
+                        )
 
-                        Text("• Svarstid: ${testResult.durationMs} ms", fontSize = 12.sp)
-                        Text("• Bilddimensioner: ${testResult.imageWidth} x ${testResult.imageHeight} px (${testResult.imageConfig})", fontSize = 12.sp)
-                        Text("• Rå bildstorlek: ${testResult.imageBytes / 1024} KB", fontSize = 12.sp)
-                        Text("• Inline JPEG-data verifierad: ${if (testResult.inlineBytesVerified) "Ja (icke-tom)" else "Nej"}", fontSize = 12.sp)
-                        Text("• Modell: ${testResult.modelName}", fontSize = 12.sp)
+                        Text("• Svarstid: ${testResult.durationMs} ms", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Bilddimensioner: ${testResult.imageWidth} x ${testResult.imageHeight} px (${testResult.imageConfig})", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Rå bildstorlek: ${testResult.imageBytes / 1024} KB", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Inline JPEG-data verifierad: ${if (testResult.inlineBytesVerified) "Ja (icke-tom)" else "Nej"}", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Modell: ${testResult.modelName}", style = MaterialTheme.typography.bodySmall, color = contentInk)
 
                         if (testResult.isSuccess) {
-                            Text("• Identifierad rätt: ${testResult.parsedMealName}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text("• Kalorier: ${testResult.parsedCalories} kcal", fontSize = 12.sp)
-                            Text("• Antal ingredienser: ${testResult.parsedIngredientsCount}", fontSize = 12.sp)
+                            Text("• Identifierad rätt: ${testResult.parsedMealName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = contentInk)
+                            Text("• Kalorier: ${testResult.parsedCalories} kcal", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                            Text("• Antal ingredienser: ${testResult.parsedIngredientsCount}", style = MaterialTheme.typography.bodySmall, color = contentInk)
                             if (!testResult.rawResponse.isNullOrBlank()) {
-                                Text("• AI:ns bedömning: ${testResult.rawResponse}", fontSize = 11.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                                Text(
+                                    text = "• AI:ns bedömning: ${testResult.rawResponse}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontStyle = FontStyle.Italic,
+                                    color = contentInk.copy(alpha = 0.85f)
+                                )
                             }
                         } else {
                             if (testResult.httpStatusCode != null) {
-                                Text("• HTTP-statuskod: ${testResult.httpStatusCode}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                Text("• HTTP-statuskod: ${testResult.httpStatusCode}", fontWeight = FontWeight.Bold, color = contentInk, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("• Felmeddelande: ${testResult.errorMessage}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            Text("• Felmeddelande: ${testResult.errorMessage}", color = contentInk, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -650,17 +671,21 @@ private fun CameraVisionTabContent(
     isLoading: Boolean,
     onRunTest: () -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp)
+            ZevraSubtleSurface(
+                modifier = Modifier.fillMaxWidth(),
+                color = zevraColors.surfaceSubtle,
+                radius = zevraRadii.card
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val validBitmap = lastCameraBitmap?.takeUnless { it.isRecycled }
@@ -669,16 +694,16 @@ private fun CameraVisionTabContent(
                             bitmap = validBitmap.asImageBitmap(),
                             contentDescription = "Senaste kamerabild",
                             modifier = Modifier
-                                .size(70.dp)
+                                .size(68.dp)
                                 .clip(RoundedCornerShape(12.dp)),
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(70.dp)
+                                .size(68.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface),
+                                .background(zevraColors.surface),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -690,26 +715,35 @@ private fun CameraVisionTabContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (validBitmap != null) "Kamerabild tillgänglig" else "Ingen bild tagen ännu",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = if (validBitmap != null) "${validBitmap.width}x${validBitmap.height} px (${validBitmap.config})" else "Gå till kameran och ta en bild, eller kör resursbildtestet.",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     Button(
                         onClick = onRunTest,
                         enabled = !isLoading && validBitmap != null,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black)
+                        shape = RoundedCornerShape(zevraRadii.pill),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = zevraColors.brandPrimary,
+                            contentColor = zevraColors.onBrandPrimary
+                        )
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = zevraColors.onBrandPrimary
+                            )
                         } else {
-                            Text("Kör test", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Kör test", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -718,45 +752,49 @@ private fun CameraVisionTabContent(
 
         if (testResult != null) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (testResult.isSuccess) EmeraldPrimary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (testResult.isSuccess) EmeraldPrimary else MaterialTheme.colorScheme.error)
+                val containerBg = if (testResult.isSuccess) zevraColors.successContainer else MaterialTheme.colorScheme.errorContainer
+                val contentInk = if (testResult.isSuccess) zevraColors.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+                ZevraSubtleSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = containerBg,
+                    radius = zevraRadii.card
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = if (testResult.isSuccess) Icons.Default.CheckCircle else Icons.Default.Error,
                                 contentDescription = null,
-                                tint = if (testResult.isSuccess) EmeraldPrimary else MaterialTheme.colorScheme.error
+                                tint = contentInk
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (testResult.isSuccess) "Kamerabilden analyserades!" else "Kamerabildsanalysen misslyckades",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                color = contentInk
                             )
                         }
 
-                        Text(testResult.diagnosis, fontSize = 13.sp)
+                        Text(testResult.diagnosis, style = MaterialTheme.typography.bodySmall, color = contentInk)
 
-                        Divider(modifier = Modifier.padding(vertical = 4.dp))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = contentInk.copy(alpha = 0.2f)
+                        )
 
-                        Text("• Svarstid: ${testResult.durationMs} ms", fontSize = 12.sp)
-                        Text("• Bildstorlek: ${testResult.imageWidth} x ${testResult.imageHeight} px (${testResult.imageBytes / 1024} KB)", fontSize = 12.sp)
-                        Text("• Inline JPEG-data verifierad: ${if (testResult.inlineBytesVerified) "Ja (icke-tom)" else "Nej"}", fontSize = 12.sp)
+                        Text("• Svarstid: ${testResult.durationMs} ms", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Bildstorlek: ${testResult.imageWidth} x ${testResult.imageHeight} px (${testResult.imageBytes / 1024} KB)", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                        Text("• Inline JPEG-data verifierad: ${if (testResult.inlineBytesVerified) "Ja (icke-tom)" else "Nej"}", style = MaterialTheme.typography.bodySmall, color = contentInk)
 
                         if (testResult.isSuccess) {
-                            Text("• Identifierad rätt: ${testResult.parsedMealName}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text("• Kalorier: ${testResult.parsedCalories} kcal", fontSize = 12.sp)
-                            Text("• Ingredienser: ${testResult.parsedIngredientsCount} st", fontSize = 12.sp)
+                            Text("• Identifierad rätt: ${testResult.parsedMealName}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall, color = contentInk)
+                            Text("• Kalorier: ${testResult.parsedCalories} kcal", style = MaterialTheme.typography.bodySmall, color = contentInk)
+                            Text("• Ingredienser: ${testResult.parsedIngredientsCount} st", style = MaterialTheme.typography.bodySmall, color = contentInk)
                         } else {
                             if (testResult.httpStatusCode != null) {
-                                Text("• HTTP-statuskod: ${testResult.httpStatusCode}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                Text("• HTTP-statuskod: ${testResult.httpStatusCode}", fontWeight = FontWeight.Bold, color = contentInk, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("• Fel: ${testResult.errorMessage}", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                            Text("• Fel: ${testResult.errorMessage}", color = contentInk, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -773,59 +811,54 @@ private fun SpecialTestsTabContent(
     jsonTestReport: String?,
     onRunJsonTest: () -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Card 1: Non-Food Image Test
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Test på icke-matbild", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            ZevraCard(containerColor = zevraColors.surfaceSubtle) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "1. Test på icke-matbild",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text(
                         "Skickar ett icke-mat-mönster (geometriska linjer utan mat) till Gemini för att verifiera att modellen returnerar foods: [] och 'Ingen mat identifierades' utan att hitta på fejkade livsmedel.",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Button(
-                        onClick = onRunNonFoodTest,
+                    ZevraPrimaryButton(
+                        text = "Kör test på icke-mat",
+                        loadingText = "Analyserar icke-matbild...",
+                        isLoading = isLoadingNonFood,
                         enabled = !isLoadingNonFood,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        if (isLoadingNonFood) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Analyserar icke-matbild...", fontSize = 12.sp)
-                        } else {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Kör test på icke-mat", fontSize = 12.sp)
-                        }
-                    }
+                        icon = Icons.Default.PlayArrow,
+                        onClick = onRunNonFoodTest
+                    )
 
                     if (nonFoodResult != null) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (nonFoodResult.parsedIngredientsCount == 0 || nonFoodResult.isSuccess) EmeraldPrimary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val ok = nonFoodResult.parsedIngredientsCount == 0 || nonFoodResult.isSuccess
+                        val bg = if (ok) zevraColors.successContainer else MaterialTheme.colorScheme.errorContainer
+                        val fg = if (ok) zevraColors.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
+                        ZevraSubtleSurface(color = bg, radius = zevraRadii.pill) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (nonFoodResult.parsedIngredientsCount == 0) "✅ Icke-mat hanterades korrekt!" else "Resultat:",
+                                    text = if (nonFoodResult.parsedIngredientsCount == 0) "Icke-mat hanterades korrekt!" else "Resultat:",
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
+                                    color = fg
                                 )
-                                Text("• Rätt: ${nonFoodResult.parsedMealName}", fontSize = 11.sp)
-                                Text("• Identifierade livsmedel: ${nonFoodResult.parsedIngredientsCount ?: 0} st", fontSize = 11.sp)
-                                Text("• Kalorier: ${nonFoodResult.parsedCalories ?: 0} kcal", fontSize = 11.sp)
-                                Text("• Svarstid: ${nonFoodResult.durationMs} ms", fontSize = 11.sp)
-                                Text(nonFoodResult.diagnosis, fontSize = 11.sp)
+                                Text("• Rätt: ${nonFoodResult.parsedMealName}", style = MaterialTheme.typography.labelSmall, color = fg)
+                                Text("• Identifierade livsmedel: ${nonFoodResult.parsedIngredientsCount ?: 0} st", style = MaterialTheme.typography.labelSmall, color = fg)
+                                Text("• Kalorier: ${nonFoodResult.parsedCalories ?: 0} kcal", style = MaterialTheme.typography.labelSmall, color = fg)
+                                Text("• Svarstid: ${nonFoodResult.durationMs} ms", style = MaterialTheme.typography.labelSmall, color = fg)
+                                Text(nonFoodResult.diagnosis, style = MaterialTheme.typography.labelSmall, color = fg)
                             }
                         }
                     }
@@ -835,39 +868,37 @@ private fun SpecialTestsTabContent(
 
         // Card 2: JSON Validation and Malformed JSON Resilience Test
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("2. JSON-validering & felhantering", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            ZevraCard(containerColor = zevraColors.surfaceSubtle) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "2. JSON-validering & felhantering",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text(
                         "Verifierar robust parsing av: (A) Flerkomponents-måltid JSON, (B) Icke-mat JSON, och (C) Ogiltig/avbruten JSON utan app-krasch.",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    OutlinedButton(
-                        onClick = onRunJsonTest,
+                    ZevraSecondaryButton(
+                        text = "Kör JSON-test",
+                        icon = Icons.Default.CheckCircle,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Kör JSON-test", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                    }
+                        onClick = onRunJsonTest
+                    )
 
                     if (jsonTestReport != null) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f))
+                        ZevraSubtleSurface(
+                            color = zevraColors.surface,
+                            radius = zevraRadii.pill
                         ) {
                             Text(
                                 text = jsonTestReport,
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(12.dp),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 lineHeight = 16.sp
                             )
                         }

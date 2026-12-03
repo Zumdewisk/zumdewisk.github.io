@@ -3,7 +3,8 @@ package com.example.ui.stats
 import android.Manifest
 import android.content.Intent
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,19 +26,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,31 +44,35 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MealItem
 import com.example.data.model.UserProfile
 import com.example.data.model.WeightLog
 import com.example.report.WeeklyReportScheduler
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraMacroPill
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.formatSwedishDateLabel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -99,6 +100,7 @@ fun StatsScreen(
     var selectedTimeframe by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar
     var selectedBarIndex by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
+    val zevraColors = ZevraTheme.colors
     var weeklyReportsEnabled by remember {
         mutableStateOf(WeeklyReportScheduler.isEnabled(context))
     }
@@ -155,9 +157,10 @@ fun StatsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Statistik och historik", fontWeight = FontWeight.Bold) },
+                title = { Text("Statistik och historik", style = MaterialTheme.typography.titleLarge) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -171,182 +174,142 @@ fun StatsScreen(
         ) {
             // Automatic weekly report
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                    )
+                ZevraCard(
+                    hero = false,
+                    containerColor = zevraColors.surfaceTint
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Schedule,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
+                            ZevraIconBadge(
+                                icon = Icons.Default.Schedule,
+                                tint = zevraColors.accentText,
+                                containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
+                                size = 40.dp,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Automatisk veckorapport",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Automatisk veckorapport",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                    Text(
-                                        text = "Påminnelse varje vecka med ny sammanfattning",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = "Påminnelse varje vecka med ny sammanfattning",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Switch(
-                                checked = weeklyReportsEnabled,
-                                onCheckedChange = { enabled ->
-                                    weeklyReportsEnabled = enabled
-                                    if (enabled) {
-                                        WeeklyReportScheduler.enable(context)
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    } else {
-                                        WeeklyReportScheduler.disable(context)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = weeklyReportsEnabled,
+                            onCheckedChange = { enabled ->
+                                weeklyReportsEnabled = enabled
+                                if (enabled) {
+                                    WeeklyReportScheduler.enable(context)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     }
+                                } else {
+                                    WeeklyReportScheduler.disable(context)
                                 }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        val weekReport = buildString {
-                            appendLine("Veckorapport")
-                            appendLine(
-                                "${daySummaries.first().displayLabel} - ${daySummaries.last().displayLabel}"
-                            )
-                            appendLine("Snittintag: $avgCalories kcal/dag")
-                            appendLine("Snitt protein: $avgProtein g/dag")
-                            appendLine("Snitt kolhydrater: $avgCarbs g/dag")
-                            appendLine("Snitt fett: $avgFat g/dag")
-                            appendLine("Mål: $targetCalories kcal/dag")
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Min veckorapport")
-                                    putExtra(Intent.EXTRA_TEXT, weekReport)
-                                }
-                                context.startActivity(
-                                    Intent.createChooser(shareIntent, "Dela veckorapport")
-                                )
                             },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = zevraColors.onBrandPrimary,
+                                checkedTrackColor = zevraColors.brandPrimary
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Dela veckorapport")
-                        }
+                        )
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val weekReport = buildString {
+                        appendLine("Veckorapport")
+                        appendLine(
+                            "${daySummaries.first().displayLabel} - ${daySummaries.last().displayLabel}"
+                        )
+                        appendLine("Snittintag: $avgCalories kcal/dag")
+                        appendLine("Snitt protein: $avgProtein g/dag")
+                        appendLine("Snitt kolhydrater: $avgCarbs g/dag")
+                        appendLine("Snitt fett: $avgFat g/dag")
+                        appendLine("Mål: $targetCalories kcal/dag")
+                    }
+
+                    ZevraSecondaryButton(
+                        text = "Dela veckorapport",
+                        icon = Icons.Default.Share,
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Min veckorapport")
+                                putExtra(Intent.EXTRA_TEXT, weekReport)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(shareIntent, "Dela veckorapport")
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
             // Timeframe Tabs (Vecka / Månad)
             item {
-                TabRow(
-                    selectedTabIndex = selectedTimeframe,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                ) {
-                    Tab(
-                        selected = selectedTimeframe == 0,
-                        onClick = {
-                            selectedTimeframe = 0
-                            selectedBarIndex = null
-                        },
-                        text = { Text("Senaste 7 dagarna", fontWeight = FontWeight.SemiBold) }
-                    )
-                    Tab(
-                        selected = selectedTimeframe == 1,
-                        onClick = {
-                            selectedTimeframe = 1
-                            selectedBarIndex = null
-                        },
-                        text = { Text("Senaste 30 dagarna", fontWeight = FontWeight.SemiBold) }
-                    )
-                }
+                ZevraSegmentedTabs(
+                    tabs = listOf(
+                        ZevraSegmentTab("Senaste 7 dagarna"),
+                        ZevraSegmentTab("Senaste 30 dagarna")
+                    ),
+                    selectedIndex = selectedTimeframe,
+                    onSelect = { idx ->
+                        selectedTimeframe = idx
+                        selectedBarIndex = null
+                    }
+                )
             }
 
             // Plain-language weekly / monthly insights + weight correlation
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("stats_insights_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = EmeraldPrimary.copy(alpha = 0.10f)
-                    ),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.32f))
+                ZevraCard(
+                    hero = false,
+                    highlighted = true,
+                    modifier = Modifier.testTag("stats_insights_card")
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPrimary.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        ZevraIconBadge(
+                            icon = Icons.Default.AutoAwesome,
+                            tint = zevraColors.accentText,
+                            containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
+                            size = 38.dp,
+                            iconSize = 19.dp,
+                            circular = true
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = periodInsights.title,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.labelLarge,
+                                color = zevraColors.accentText
                             )
                             Text(
                                 text = periodInsights.proteinSummaryLine,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = periodInsights.calorieAndWeightLine,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -356,187 +319,174 @@ fun StatsScreen(
 
             // Interactive Calorie Chart Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                ZevraCard(hero = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Kaloriintag",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Snitt: $avgCalories kcal / dag",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = zevraColors.accentText
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = zevraColors.surfaceSubtle
                         ) {
-                            Column {
-                                Text(
-                                    text = "Kaloriintag",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Snitt: $avgCalories kcal / dag",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = "Mål: $targetCalories",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
+                    }
 
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    val maxCal = (daySummaries.maxOfOrNull { it.calories } ?: targetCalories)
+                        .coerceAtLeast(targetCalories)
+                        .coerceAtLeast(1000)
+
+                    val emptyBarColor = zevraColors.surfaceSubtle
+                    val targetLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    val primaryBrand = zevraColors.brandPrimary
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(165.dp)
+                            .pointerInput(daySummaries) {
+                                detectTapGestures { offset ->
+                                    if (daySummaries.isNotEmpty() && size.width > 0) {
+                                        val space = size.width.toFloat() / daySummaries.size
+                                        val index = (offset.x / space).toInt().coerceIn(0, daySummaries.lastIndex)
+                                        selectedBarIndex = if (selectedBarIndex == index) null else index
+                                    }
+                                }
+                            }
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val barCount = daySummaries.size.coerceAtLeast(1)
+                            val space = size.width / barCount
+                            val barWidth = (space * 0.62f).coerceAtMost(28.dp.toPx())
+
+                            val targetY = size.height - ((targetCalories.toFloat() / maxCal.toFloat()) * (size.height - 20.dp.toPx()))
+                            drawLine(
+                                color = targetLineColor,
+                                start = Offset(0f, targetY),
+                                end = Offset(size.width, targetY),
+                                strokeWidth = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                            )
+
+                            daySummaries.forEachIndexed { i, day ->
+                                val barHeight = if (day.calories == 0) {
+                                    6.dp.toPx()
+                                } else {
+                                    ((day.calories.toFloat() / maxCal.toFloat()) * (size.height - 24.dp.toPx()))
+                                        .coerceAtLeast(8.dp.toPx())
+                                }
+                                val left = (i * space) + (space - barWidth) / 2
+                                val top = size.height - barHeight
+
+                                val isSelected = selectedBarIndex == i
+                                val barColor = when {
+                                    isSelected -> primaryBrand
+                                    day.calories == 0 -> emptyBarColor
+                                    day.calories > targetCalories + 200 -> MacroCarbs
+                                    else -> primaryBrand.copy(alpha = 0.72f)
+                                }
+
+                                drawRoundRect(
+                                    color = barColor,
+                                    topLeft = Offset(left, top),
+                                    size = Size(barWidth, barHeight),
+                                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        if (daySummaries.size <= 7) {
+                            daySummaries.forEachIndexed { idx, day ->
+                                Text(
+                                    text = day.displayLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selectedBarIndex == idx) zevraColors.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selectedBarIndex == idx) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { selectedBarIndex = idx }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Text(daySummaries.first().displayLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(daySummaries[daySummaries.size / 2].displayLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(daySummaries.last().displayLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    selectedBarIndex?.let { idx ->
+                        val day = daySummaries[idx]
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ZevraSubtleSurface(
+                            color = zevraColors.surfaceTint,
+                            radius = 16.dp,
+                            onClick = { onSelectDay(day.date) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.onSurfaceVariant)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Mål: $targetCalories",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        text = formatSwedishDateLabel(day.date),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "${day.calories} kcal • P: ${day.protein.roundToInt()}g • K: ${day.carbs.roundToInt()}g • F: ${day.fat.roundToInt()}g",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Custom Interactive Bar Chart with Canvas Tap Support
-                        val maxCal = (daySummaries.maxOfOrNull { it.calories } ?: targetCalories)
-                            .coerceAtLeast(targetCalories)
-                            .coerceAtLeast(1000)
-
-                        val emptyBarColor = MaterialTheme.colorScheme.surfaceVariant
-                        val targetLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(165.dp)
-                                .pointerInput(daySummaries) {
-                                    detectTapGestures { offset ->
-                                        if (daySummaries.isNotEmpty() && size.width > 0) {
-                                            val space = size.width.toFloat() / daySummaries.size
-                                            val index = (offset.x / space).toInt().coerceIn(0, daySummaries.lastIndex)
-                                            selectedBarIndex = if (selectedBarIndex == index) null else index
-                                        }
-                                    }
-                                }
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val barCount = daySummaries.size.coerceAtLeast(1)
-                                val space = size.width / barCount
-                                val barWidth = (space * 0.62f).coerceAtMost(28.dp.toPx())
-
-                                // Dashed Target line
-                                val targetY = size.height - ((targetCalories.toFloat() / maxCal.toFloat()) * (size.height - 20.dp.toPx()))
-                                drawLine(
-                                    color = targetLineColor,
-                                    start = Offset(0f, targetY),
-                                    end = Offset(size.width, targetY),
-                                    strokeWidth = 1.5.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                                Text(
+                                    text = "Öppna dagbok ›",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = zevraColors.accentText,
+                                    fontWeight = FontWeight.Bold
                                 )
-
-                                daySummaries.forEachIndexed { i, day ->
-                                    val barHeight = if (day.calories == 0) {
-                                        6.dp.toPx()
-                                    } else {
-                                        ((day.calories.toFloat() / maxCal.toFloat()) * (size.height - 24.dp.toPx()))
-                                            .coerceAtLeast(8.dp.toPx())
-                                    }
-                                    val left = (i * space) + (space - barWidth) / 2
-                                    val top = size.height - barHeight
-
-                                    val isSelected = selectedBarIndex == i
-                                    val barColor = when {
-                                        isSelected -> EmeraldPrimary
-                                        day.calories == 0 -> emptyBarColor
-                                        day.calories > targetCalories + 200 -> MacroCarbs
-                                        else -> EmeraldPrimary.copy(alpha = 0.72f)
-                                    }
-
-                                    drawRoundRect(
-                                        color = barColor,
-                                        topLeft = Offset(left, top),
-                                        size = Size(barWidth, barHeight),
-                                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-                                    )
-                                }
-                            }
-                        }
-
-                        // Day Labels
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            if (daySummaries.size <= 7) {
-                                daySummaries.forEachIndexed { idx, day ->
-                                    Text(
-                                        text = day.displayLabel,
-                                        fontSize = 11.sp,
-                                        color = if (selectedBarIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (selectedBarIndex == idx) FontWeight.Bold else FontWeight.Normal,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { selectedBarIndex = idx }
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
-                            } else {
-                                Text(daySummaries.first().displayLabel, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(daySummaries[daySummaries.size / 2].displayLabel, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(daySummaries.last().displayLabel, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-
-                        // Selected Bar Details Box
-                        selectedBarIndex?.let { idx ->
-                            val day = daySummaries[idx]
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelectDay(day.date) },
-                                color = EmeraldPrimary.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = formatSwedishDateLabel(day.date),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "${day.calories} kcal • P: ${day.protein.roundToInt()}g • K: ${day.carbs.roundToInt()}g • F: ${day.fat.roundToInt()}g",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = "Öppna dagbok ›",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
                         }
                     }
@@ -545,118 +495,105 @@ fun StatsScreen(
 
             // Average Nutrition Breakdown Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Genomsnittligt näringsintag",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                ZevraCard(hero = true) {
+                    Text(
+                        text = "Genomsnittligt näringsintag",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ZevraMacroPill(
+                            label = "Protein",
+                            value = "${avgProtein} g",
+                            color = MacroProtein,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ZevraMacroPill(
+                            label = "Kolhydrater",
+                            value = "${avgCarbs} g",
+                            color = MacroCarbs,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ZevraMacroPill(
+                            label = "Fett",
+                            value = "${avgFat} g",
+                            color = MacroFat,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    val hasMeals = daysWithMeals.isNotEmpty()
+                    val totalMacroGrams = if (hasMeals) (avgProtein + avgCarbs + avgFat).coerceAtLeast(1) else 1
+                    val pPercent = if (hasMeals) ((avgProtein.toFloat() / totalMacroGrams) * 100f).roundToInt() else 0
+                    val cPercent = if (hasMeals) ((avgCarbs.toFloat() / totalMacroGrams) * 100f).roundToInt() else 0
+                    val fPercent = if (hasMeals) (100 - pPercent - cPercent).coerceAtLeast(0) else 0
+
+                    if (hasMeals) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                        ) {
+                            Box(modifier = Modifier.weight(pPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroProtein))
+                            Box(modifier = Modifier.weight(cPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroCarbs))
+                            Box(modifier = Modifier.weight(fPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroFat))
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            StatNutrientPill(
-                                title = "Protein",
-                                value = "${avgProtein} g",
-                                color = MacroProtein,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatNutrientPill(
-                                title = "Kolhydrater",
-                                value = "${avgCarbs} g",
-                                color = MacroCarbs,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatNutrientPill(
-                                title = "Fett",
-                                value = "${avgFat} g",
-                                color = MacroFat,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Text("Protein: $pPercent%", style = MaterialTheme.typography.labelSmall, color = MacroProtein, fontWeight = FontWeight.SemiBold)
+                            Text("Kolhydrater: $cPercent%", style = MaterialTheme.typography.labelSmall, color = MacroCarbs, fontWeight = FontWeight.SemiBold)
+                            Text("Fett: $fPercent%", style = MaterialTheme.typography.labelSmall, color = MacroFat, fontWeight = FontWeight.SemiBold)
                         }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(zevraColors.surfaceSubtle)
+                        )
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        val hasMeals = daysWithMeals.isNotEmpty()
-                        val totalMacroGrams = if (hasMeals) (avgProtein + avgCarbs + avgFat).coerceAtLeast(1) else 1
-                        val pPercent = if (hasMeals) ((avgProtein.toFloat() / totalMacroGrams) * 100f).roundToInt() else 0
-                        val cPercent = if (hasMeals) ((avgCarbs.toFloat() / totalMacroGrams) * 100f).roundToInt() else 0
-                        val fPercent = if (hasMeals) (100 - pPercent - cPercent).coerceAtLeast(0) else 0
-
-                        if (hasMeals) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                            ) {
-                                Box(modifier = Modifier.weight(pPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroProtein))
-                                Box(modifier = Modifier.weight(cPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroCarbs))
-                                Box(modifier = Modifier.weight(fPercent.coerceAtLeast(1).toFloat()).fillMaxSize().background(MacroFat))
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Protein: $pPercent%", fontSize = 11.sp, color = MacroProtein, fontWeight = FontWeight.SemiBold)
-                                Text("Kolhydrater: $cPercent%", fontSize = 11.sp, color = MacroCarbs, fontWeight = FontWeight.SemiBold)
-                                Text("Fett: $fPercent%", fontSize = 11.sp, color = MacroFat, fontWeight = FontWeight.SemiBold)
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = "Inga måltider registrerade för denna period ännu.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Inga måltider registrerade för denna period ännu.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
             // Måltidshistorik header
             item {
-                Text(
-                    text = "Tidigare dagar",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                ZevraSectionHeader(title = "Tidigare dagar")
             }
 
-            // List of recorded days
             val recordedDays = daySummaries.filter { it.calories > 0 }.reversed()
             if (recordedDays.isEmpty()) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "Logga måltider för att se din dagliga historik här.",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp)
                         )
@@ -664,39 +601,35 @@ fun StatsScreen(
                 }
             } else {
                 items(recordedDays) { day ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelectDay(day.date) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                    ZevraCard(
+                        hero = false,
+                        contentPadding = 14.dp,
+                        onClick = { onSelectDay(day.date) }
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = formatSwedishDateLabel(day.date),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "${day.mealsCount} ${if (day.mealsCount == 1) "måltid" else "måltider"} • P: ${day.protein.roundToInt()}g • K: ${day.carbs.roundToInt()}g • F: ${day.fat.roundToInt()}g",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
                                 text = "${day.calories} kcal",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = zevraColors.accentText
                             )
                         }
                     }
@@ -706,42 +639,6 @@ fun StatsScreen(
             item {
                 Spacer(modifier = Modifier.height(24.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun StatNutrientPill(
-    title: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = color.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.22f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = color,
-                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
-            )
         }
     }
 }

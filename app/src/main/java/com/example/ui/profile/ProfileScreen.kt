@@ -20,16 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
@@ -37,38 +35,24 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.WaterDrop
-import com.example.BuildConfig
-import com.example.data.model.AiFoodCorrection
-import com.example.data.model.NotificationSettings
-import com.example.data.repository.AiNutritionService
-import com.example.notifications.ReminderNotificationHelper
-import com.example.ui.diagnostics.AiDiagnosticsDialog
-import com.example.update.AppUpdateManager
-import com.example.update.AppUpdateState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -79,11 +63,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -91,17 +72,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
+import com.example.data.model.AiFoodCorrection
+import com.example.data.model.NotificationSettings
 import com.example.data.model.UserProfile
+import com.example.data.repository.AiNutritionService
 import com.example.data.repository.NutritionRepository
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MacroCarbs
-import com.example.ui.theme.MacroFat
-import com.example.ui.theme.MacroProtein
-import com.example.ui.theme.MacroWater
+import com.example.notifications.ReminderNotificationHelper
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraMacroPill
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
+import com.example.ui.diagnostics.AiDiagnosticsDialog
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.triggerConfirmationHaptic
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateState
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -247,10 +242,13 @@ fun ProfileScreen(
         NutritionRepository.calculateNutritionTargets(age, height, weight, selectedActivity, selectedGoal, selectedSex)
     }
 
+    val zevraColors = ZevraTheme.colors
+    val zevraSpacing = ZevraTheme.spacing
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Profil och mål", fontWeight = FontWeight.Bold) },
+                title = { Text("Profil och mål", style = MaterialTheme.typography.titleLarge) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         }
@@ -259,49 +257,35 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = zevraSpacing.screenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(zevraSpacing.sectionGap)
         ) {
             // User Account Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
+                ZevraCard(hero = true, contentPadding = 16.dp) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
+                        ZevraIconBadge(
+                            icon = Icons.Default.Person,
+                            tint = zevraColors.accentText,
+                            size = 50.dp,
+                            iconSize = 26.dp,
+                            circular = true
+                        )
 
                         Spacer(modifier = Modifier.width(14.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = authUser?.displayName ?: currentProfile?.displayName?.ifBlank { "Användare" } ?: "Användare",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = authUser?.email ?: currentProfile?.email ?: "",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -311,54 +295,42 @@ fun ProfileScreen(
 
             // Realtime Sync Status Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CloudDone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Molnsynkronisering",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                ZevraCard(highlighted = true, contentPadding = 16.dp) {
+                    ZevraSectionHeader(
+                        title = "Molnsynkronisering",
+                        leadingIcon = Icons.Default.CloudDone,
+                        leadingTint = zevraColors.accentText
+                    )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.1f),
-                            modifier = Modifier.fillMaxWidth()
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceTint,
+                        radius = 14.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Default.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                Column {
-                                    Text(
-                                        text = "All data synkroniseras i realtid",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "Måltider, vikt, vattenintag och personliga mål sparas tryggt i molnet kopplat till ditt konto (${authUser?.email ?: "Google-konto"}).",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            Icon(
+                                Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = zevraColors.accentText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "All data synkroniseras i realtid",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = zevraColors.accentText
+                                )
+                                Text(
+                                    text = "Måltider, vikt, vattenintag och personliga mål sparas tryggt i molnet kopplat till ditt konto (${authUser?.email ?: "Google-konto"}).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -367,147 +339,122 @@ fun ProfileScreen(
 
             // Body Metrics Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Kroppsmått",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                ZevraCard(hero = true) {
+                    ZevraSectionHeader(
+                        title = "Kroppsmått",
+                        subtitle = "Används för att beräkna ditt dagliga energibehov"
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = ageText,
+                            onValueChange = {
+                                ageText = it
+                                hasUnsavedEdits = true
+                                saveError = null
+                                showSavedConfirmation = false
+                            },
+                            label = { Text("Ålder") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true,
+                            enabled = !isSaving
                         )
+                        OutlinedTextField(
+                            value = heightText,
+                            onValueChange = {
+                                heightText = it
+                                hasUnsavedEdits = true
+                                saveError = null
+                                showSavedConfirmation = false
+                            },
+                            label = { Text("Längd (cm)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true,
+                            enabled = !isSaving
+                        )
+                        OutlinedTextField(
+                            value = weightText,
+                            onValueChange = {
+                                weightText = it
+                                hasUnsavedEdits = true
+                                saveError = null
+                                showSavedConfirmation = false
+                            },
+                            label = { Text("Vikt (kg)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true,
+                            enabled = !isSaving
+                        )
+                    }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = ageText,
-                                onValueChange = {
-                                    ageText = it
-                                    hasUnsavedEdits = true
-                                    saveError = null
-                                    showSavedConfirmation = false
-                                },
-                                label = { Text("Ålder") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true,
-                                enabled = !isSaving
-                            )
-                            OutlinedTextField(
-                                value = heightText,
-                                onValueChange = {
-                                    heightText = it
-                                    hasUnsavedEdits = true
-                                    saveError = null
-                                    showSavedConfirmation = false
-                                },
-                                label = { Text("Längd (cm)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true,
-                                enabled = !isSaving
-                            )
-                            OutlinedTextField(
-                                value = weightText,
-                                onValueChange = {
-                                    weightText = it
-                                    hasUnsavedEdits = true
-                                    saveError = null
-                                    showSavedConfirmation = false
-                                },
-                                label = { Text("Vikt (kg)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true,
-                                enabled = !isSaving
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        var sexExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(
+                    var sexExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = sexExpanded,
+                        onExpandedChange = { if (!isSaving) sexExpanded = !sexExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = sexOptions.find { it.first == selectedSex }?.second ?: sexOptions.first().second,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = !isSaving,
+                            label = { Text("Beräkningsprofil (valfritt)") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sexExpanded) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor()
+                                .testTag("profile_sex_dropdown"),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        ExposedDropdownMenu(
                             expanded = sexExpanded,
-                            onExpandedChange = { if (!isSaving) sexExpanded = !sexExpanded }
+                            onDismissRequest = { sexExpanded = false }
                         ) {
-                            OutlinedTextField(
-                                value = sexOptions.find { it.first == selectedSex }?.second ?: sexOptions.first().second,
-                                onValueChange = {},
-                                readOnly = true,
-                                enabled = !isSaving,
-                                label = { Text("Beräkningsprofil (valfritt)") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sexExpanded) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor()
-                                    .testTag("profile_sex_dropdown"),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            ExposedDropdownMenu(
-                                expanded = sexExpanded,
-                                onDismissRequest = { sexExpanded = false }
-                            ) {
-                                sexOptions.forEach { (key, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label, fontSize = 13.sp) },
-                                        onClick = {
-                                            selectedSex = key
-                                            hasUnsavedEdits = true
-                                            saveError = null
-                                            showSavedConfirmation = false
-                                            sexExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (isMinor) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = EmeraldPrimary.copy(alpha = 0.1f),
-                                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "För användare under 18 år inaktiveras viktminskningsmål och kaloriunderskott. Zevra visar balanserade energimål för hälsosam tillväxt.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(10.dp)
+                            sexOptions.forEach { (key, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                                    onClick = {
+                                        selectedSex = key
+                                        hasUnsavedEdits = true
+                                        saveError = null
+                                        showSavedConfirmation = false
+                                        sexExpanded = false
+                                    }
                                 )
                             }
                         }
+                    }
+
+                    if (isMinor) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ZevraStatusBanner(
+                            visible = true,
+                            message = "För användare under 18 år inaktiveras viktminskningsmål och kaloriunderskott. Zevra visar balanserade energimål för hälsosam tillväxt.",
+                            type = ZevraBannerType.Info
+                        )
                     }
                 }
             }
 
             // Goals & Activity Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text(
-                            text = "Aktivitet och träningsvanor",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                ZevraCard(hero = true) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ZevraSectionHeader(
+                            title = "Aktivitet och träningsvanor",
+                            subtitle = "Anpassa aktivitetsnivå och personligt mål"
                         )
 
                         // Activity Level Dropdown
@@ -534,7 +481,7 @@ fun ProfileScreen(
                             ) {
                                 activityOptions.forEach { (key, label) ->
                                     DropdownMenuItem(
-                                        text = { Text(label, fontSize = 13.sp) },
+                                        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                         onClick = {
                                             selectedActivity = key
                                             hasUnsavedEdits = true
@@ -571,7 +518,7 @@ fun ProfileScreen(
                             ) {
                                 goalOptions.forEach { (key, label) ->
                                     DropdownMenuItem(
-                                        text = { Text(label, fontSize = 13.sp) },
+                                        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                         onClick = {
                                             selectedGoal = key
                                             hasUnsavedEdits = true
@@ -584,7 +531,7 @@ fun ProfileScreen(
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        HorizontalDivider(color = zevraColors.subtleOutline.copy(alpha = 0.6f))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -594,8 +541,8 @@ fun ProfileScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Ät upp förbrända träningskalorier",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (addBurnedCalories) {
@@ -603,7 +550,7 @@ fun ProfileScreen(
                                     } else {
                                         "Av: fast kalorimål oavsett träning"
                                     },
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -630,8 +577,8 @@ fun ProfileScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.Black,
-                                    checkedTrackColor = EmeraldPrimary
+                                    checkedThumbColor = zevraColors.onBrandPrimary,
+                                    checkedTrackColor = zevraColors.brandPrimary
                                 ),
                                 modifier = Modifier.testTag("profile_eat_burned_calories_switch")
                             )
@@ -642,89 +589,76 @@ fun ProfileScreen(
 
             // Daily Targets Card (Automatic vs Custom Macros)
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_targets_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
+                ZevraCard(
+                    hero = true,
+                    highlighted = true,
+                    modifier = Modifier.testTag("profile_targets_card")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (customMacrosEnabled) "Anpassade dagsmål" else "Beräknade dagsmål",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (customMacrosEnabled) {
-                                        "Sätt egna mål för kalorier & makron"
-                                    } else {
-                                        "Beräknas automatiskt från dina kroppsmått"
-                                    },
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ZevraSectionHeader(
+                            title = if (customMacrosEnabled) "Anpassade dagsmål" else "Beräknade dagsmål",
+                            subtitle = if (customMacrosEnabled) {
+                                "Sätt egna mål för kalorier & makron"
+                            } else {
+                                "Beräknas automatiskt från dina kroppsmått"
+                            },
+                            trailing = if (!customMacrosEnabled) {
+                                {
+                                    Text(
+                                        text = "${previewTargets.calories} kcal/dag",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = zevraColors.accentText
+                                    )
+                                }
+                            } else {
+                                null
                             }
-                            if (!customMacrosEnabled) {
-                                Text(
-                                    text = "${previewTargets.calories} kcal/dag",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
+                        )
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        ZevraSubtleSurface(
+                            radius = 14.dp,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "Anpassade kalorier & makromål",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = customMacrosEnabled,
-                                enabled = !isSaving,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && !customMacrosEnabled && currentProfile?.customMacrosEnabled != true) {
-                                        customCaloriesText = previewTargets.calories.toString()
-                                        customProteinText = previewTargets.proteinG.toString()
-                                        customCarbsText = previewTargets.carbsG.toString()
-                                        customFatText = previewTargets.fatG.toString()
-                                        customWaterText = previewTargets.waterMl.toString()
-                                    }
-                                    customMacrosEnabled = enabled
-                                    hasUnsavedEdits = true
-                                    customMacroError = null
-                                    saveError = null
-                                    showSavedConfirmation = false
-                                    triggerConfirmationHaptic(view)
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.Black,
-                                    checkedTrackColor = EmeraldPrimary
-                                ),
-                                modifier = Modifier.testTag("custom_macros_switch")
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Anpassade kalorier & makromål",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = customMacrosEnabled,
+                                    enabled = !isSaving,
+                                    onCheckedChange = { enabled ->
+                                        if (enabled && !customMacrosEnabled && currentProfile?.customMacrosEnabled != true) {
+                                            customCaloriesText = previewTargets.calories.toString()
+                                            customProteinText = previewTargets.proteinG.toString()
+                                            customCarbsText = previewTargets.carbsG.toString()
+                                            customFatText = previewTargets.fatG.toString()
+                                            customWaterText = previewTargets.waterMl.toString()
+                                        }
+                                        customMacrosEnabled = enabled
+                                        hasUnsavedEdits = true
+                                        customMacroError = null
+                                        saveError = null
+                                        showSavedConfirmation = false
+                                        triggerConfirmationHaptic(view)
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = zevraColors.onBrandPrimary,
+                                        checkedTrackColor = zevraColors.brandPrimary
+                                    ),
+                                    modifier = Modifier.testTag("custom_macros_switch")
+                                )
+                            }
                         }
 
                         if (!customMacrosEnabled) {
@@ -732,10 +666,10 @@ fun ProfileScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                TargetPill(label = "Protein", value = "${previewTargets.proteinG}g", color = MacroProtein, modifier = Modifier.weight(1f))
-                                TargetPill(label = "Kolhydr.", value = "${previewTargets.carbsG}g", color = MacroCarbs, modifier = Modifier.weight(1f))
-                                TargetPill(label = "Fett", value = "${previewTargets.fatG}g", color = MacroFat, modifier = Modifier.weight(1f))
-                                TargetPill(label = "Vatten", value = "${previewTargets.waterMl}ml", color = Color(0xFF06B6D4), modifier = Modifier.weight(1f))
+                                ZevraMacroPill(label = "Protein", value = "${previewTargets.proteinG}g", color = zevraColors.protein, modifier = Modifier.weight(1f))
+                                ZevraMacroPill(label = "Kolhydr.", value = "${previewTargets.carbsG}g", color = zevraColors.carbs, modifier = Modifier.weight(1f))
+                                ZevraMacroPill(label = "Fett", value = "${previewTargets.fatG}g", color = zevraColors.fat, modifier = Modifier.weight(1f))
+                                ZevraMacroPill(label = "Vatten", value = "${previewTargets.waterMl}ml", color = zevraColors.water, modifier = Modifier.weight(1f))
                             }
                         } else {
                             Row(
@@ -898,7 +832,7 @@ fun ProfileScreen(
 
                         Text(
                             text = "Beräkningarna är generella näringsriktlinjer baserade på Mifflin-St Jeor och utgör inte medicinsk rådgivning.",
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -908,45 +842,30 @@ fun ProfileScreen(
             // Save Profile Feedback + Button
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!saveError.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_save_error_banner")
-                        ) {
-                            Text(
-                                text = saveError!!,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    } else if (showSavedConfirmation) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_save_success_banner")
-                        ) {
-                            Text(
-                                text = "Profil sparad och synkroniserad med Firebase!",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
+                    ZevraStatusBanner(
+                        visible = !saveError.isNullOrBlank(),
+                        message = saveError.orEmpty(),
+                        type = ZevraBannerType.Error,
+                        modifier = Modifier.testTag("profile_save_error_banner")
+                    )
+                    ZevraStatusBanner(
+                        visible = saveError.isNullOrBlank() && showSavedConfirmation,
+                        message = "Profil sparad och synkroniserad med Firebase!",
+                        type = ZevraBannerType.Success,
+                        modifier = Modifier
+                            .testTag("profile_save_success_banner")
+                            .zevraRegistrationPulse(showSavedConfirmation)
+                    )
 
-                    Button(
+                    ZevraPrimaryButton(
+                        text = "Spara ändringar och uppdatera mål",
+                        loadingText = "Sparar profil...",
+                        isLoading = isSaving,
+                        enabled = !isSaving,
+                        icon = Icons.Default.Check,
+                        modifier = Modifier.testTag("save_profile_button"),
                         onClick = {
-                            if (isSaving) return@Button
+                            if (isSaving) return@ZevraPrimaryButton
 
                             val age = ageText.trim().toIntOrNull()
                             val height = heightText.trim().toIntOrNull()
@@ -954,15 +873,15 @@ fun ProfileScreen(
 
                             if (age == null || age !in 10..120) {
                                 saveError = "Ange en giltig ålder mellan 10 och 120 år."
-                                return@Button
+                                return@ZevraPrimaryButton
                             }
                             if (height == null || height !in 50..260) {
                                 saveError = "Ange en giltig längd mellan 50 och 260 cm."
-                                return@Button
+                                return@ZevraPrimaryButton
                             }
                             if (weight == null || weight !in 20.0..350.0) {
                                 saveError = "Ange en giltig vikt mellan 20 och 350 kg."
-                                return@Button
+                                return@ZevraPrimaryButton
                             }
 
                             val effectiveGoal = if (age < 18 && selectedGoal == "lose_weight") {
@@ -994,23 +913,23 @@ fun ProfileScreen(
 
                                 if (parsedCal == null || parsedCal !in 500..10000) {
                                     customMacroError = "Kalorimålet måste vara mellan 500 och 10 000 kcal."
-                                    return@Button
+                                    return@ZevraPrimaryButton
                                 }
                                 if (parsedPro == null || parsedPro !in 0..1000) {
                                     customMacroError = "Proteinmålet måste vara mellan 0 och 1 000 g."
-                                    return@Button
+                                    return@ZevraPrimaryButton
                                 }
                                 if (parsedCarb == null || parsedCarb !in 0..1500) {
                                     customMacroError = "Kolhydratmålet måste vara mellan 0 och 1 500 g."
-                                    return@Button
+                                    return@ZevraPrimaryButton
                                 }
                                 if (parsedFat == null || parsedFat !in 0..1000) {
                                     customMacroError = "Fettmålet måste vara mellan 0 och 1 000 g."
-                                    return@Button
+                                    return@ZevraPrimaryButton
                                 }
                                 if (parsedWater == null || parsedWater !in 0..20000) {
                                     customMacroError = "Vattenmålet måste vara mellan 0 och 20 000 ml."
-                                    return@Button
+                                    return@ZevraPrimaryButton
                                 }
 
                                 finalCalories = parsedCal
@@ -1063,28 +982,8 @@ fun ProfileScreen(
                                         ?: "Kunde inte spara profilen till Firebase. Dina ändringar finns kvar."
                                 }
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("save_profile_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
-                        ),
-                        enabled = !isSaving
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sparar profil...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        } else {
-                            Icon(Icons.Default.Check, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Spara ändringar och uppdatera mål", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
-                    }
+                    )
                 }
             }
 
@@ -1102,70 +1001,30 @@ fun ProfileScreen(
                     }
                 }
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_reminders_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.45f))
+                ZevraCard(
+                    hero = true,
+                    highlighted = notificationSettings.mealRemindersEnabled || notificationSettings.waterRemindersEnabled,
+                    modifier = Modifier.testTag("profile_reminders_card")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.NotificationsActive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Påminnelser (FCM)",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (fcmToken.isNotBlank()) {
-                                            "Push ansluten via Firebase Cloud Messaging"
-                                        } else {
-                                            "Dagliga påminnelser för måltider & vatten"
-                                        },
-                                        fontSize = 11.sp,
-                                        color = if (fcmToken.isNotBlank()) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ZevraSectionHeader(
+                            title = "Påminnelser (FCM)",
+                            subtitle = if (fcmToken.isNotBlank()) {
+                                "Push ansluten via Firebase Cloud Messaging"
+                            } else {
+                                "Dagliga påminnelser för måltider & vatten"
+                            },
+                            leadingIcon = Icons.Default.NotificationsActive,
+                            leadingTint = zevraColors.accentText
+                        )
 
                         if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MacroCarbs.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.4f)),
+                            ZevraSubtleSurface(
+                                color = zevraColors.warningContainer,
+                                radius = 14.dp,
+                                onClick = { requestNotifPermissionIfNeeded(null) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { requestNotifPermissionIfNeeded(null) }
                                     .testTag("grant_notification_permission_banner")
                             ) {
                                 Row(
@@ -1175,16 +1034,15 @@ fun ProfileScreen(
                                 ) {
                                     Text(
                                         text = "Tillåt aviseringar för att ta emot måltids- och vattenpåminnelser.",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = zevraColors.onWarningContainer,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Tillåt",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MacroCarbs
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = zevraColors.warningAccent
                                     )
                                 }
                             }
@@ -1203,19 +1061,18 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = Icons.Default.Restaurant,
                                     contentDescription = null,
-                                    tint = EmeraldPrimary,
+                                    tint = zevraColors.accentText,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
                                         text = "Dagliga måltidspåminnelser",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
+                                        style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = "Frukost ${notificationSettings.breakfastHour}:00 • Lunch ${notificationSettings.lunchHour}:00 • Middag ${notificationSettings.dinnerHour}:00",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1230,7 +1087,10 @@ fun ProfileScreen(
                                         )
                                     }
                                 },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldPrimary),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = zevraColors.onBrandPrimary,
+                                    checkedTrackColor = zevraColors.brandPrimary
+                                ),
                                 modifier = Modifier.testTag("meal_reminders_switch")
                             )
                         }
@@ -1256,7 +1116,7 @@ fun ProfileScreen(
                                     },
                                     label = { Text("Frukost ${notificationSettings.breakfastHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedContainerColor = zevraColors.surfaceTint,
                                         selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
@@ -1277,7 +1137,7 @@ fun ProfileScreen(
                                     },
                                     label = { Text("Lunch ${notificationSettings.lunchHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedContainerColor = zevraColors.surfaceTint,
                                         selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
@@ -1298,14 +1158,14 @@ fun ProfileScreen(
                                     },
                                     label = { Text("Middag ${notificationSettings.dinnerHour}:00", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.14f),
+                                        selectedContainerColor = zevraColors.surfaceTint,
                                         selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                     )
                                 )
                             }
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        HorizontalDivider(color = zevraColors.subtleOutline.copy(alpha = 0.6f))
 
                         // Water intake reminders toggle + interval
                         Row(
@@ -1320,19 +1180,18 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = Icons.Default.WaterDrop,
                                     contentDescription = null,
-                                    tint = MacroWater,
+                                    tint = zevraColors.water,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
                                         text = "Vattenpåminnelser",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
+                                        style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = "Var ${notificationSettings.waterIntervalHours}:e timme (${notificationSettings.waterStartHour}:00–${notificationSettings.waterEndHour}:00)",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1347,7 +1206,10 @@ fun ProfileScreen(
                                         )
                                     }
                                 },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = MacroWater),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = zevraColors.onBrandPrimary,
+                                    checkedTrackColor = zevraColors.water
+                                ),
                                 modifier = Modifier.testTag("water_reminders_switch")
                             )
                         }
@@ -1370,7 +1232,7 @@ fun ProfileScreen(
                                         },
                                         label = { Text("Var ${hours}h", fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MacroWater.copy(alpha = 0.18f),
+                                            selectedContainerColor = zevraColors.water.copy(alpha = 0.18f),
                                             selectedLabelColor = MaterialTheme.colorScheme.onSurface
                                         )
                                     )
@@ -1382,26 +1244,21 @@ fun ProfileScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
+                            ZevraSecondaryButton(
+                                text = "Testa måltid",
                                 onClick = { requestNotifPermissionIfNeeded("meal") },
-                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
                                     .testTag("test_meal_reminder_button")
-                            ) {
-                                Text("Testa måltid", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
-                            OutlinedButton(
+                            )
+                            ZevraSecondaryButton(
+                                text = "Testa vatten",
                                 onClick = { requestNotifPermissionIfNeeded("water") },
-                                shape = RoundedCornerShape(12.dp),
+                                contentColor = zevraColors.water,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
                                     .testTag("test_water_reminder_button")
-                            ) {
-                                Text("Testa vatten", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
+                            )
                         }
                     }
                 }
@@ -1409,134 +1266,47 @@ fun ProfileScreen(
 
             // AI Memory & Learned Rules Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Psychology,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "AI-minne (${learnedCorrections.size} regler)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = "Hantera det AI:n har lärt sig från dina rättelser",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                ZevraCard(contentPadding = 16.dp) {
+                    ZevraSectionHeader(
+                        title = "AI-minne (${learnedCorrections.size} regler)",
+                        subtitle = "Hantera det AI:n har lärt sig från dina rättelser",
+                        leadingIcon = Icons.Default.Psychology,
+                        leadingTint = zevraColors.accentText,
+                        trailing = {
+                            ZevraSecondaryButton(
+                                text = "Visa",
+                                onClick = { showAiMemoryDialog = true },
+                                modifier = Modifier.testTag("profile_ai_memory_button")
+                            )
                         }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        OutlinedButton(
-                            onClick = { showAiMemoryDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("profile_ai_memory_button")
-                        ) {
-                            Text("Visa", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
+                    )
                 }
             }
 
             // AI- och App Check-diagnostik
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_ai_diagnostics_card"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                    )
+                ZevraCard(
+                    containerColor = zevraColors.surfaceSubtle,
+                    contentPadding = 16.dp,
+                    modifier = Modifier.testTag("profile_ai_diagnostics_card")
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.BugReport,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "AI- & App Check-diagnostik",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                                Text(
-                                    text = if (BuildConfig.DEBUG) {
-                                        "Testa Gemini-anslutning och debug-tokens"
-                                    } else {
-                                        "Verifiera Gemini-anslutning och App Check"
-                                    },
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                    ZevraSectionHeader(
+                        title = "AI- & App Check-diagnostik",
+                        subtitle = if (BuildConfig.DEBUG) {
+                            "Testa Gemini-anslutning och debug-tokens"
+                        } else {
+                            "Verifiera Gemini-anslutning och App Check"
+                        },
+                        leadingIcon = Icons.Default.BugReport,
+                        leadingTint = zevraColors.accentText,
+                        trailing = {
+                            ZevraSecondaryButton(
+                                text = "Diagnostik",
+                                onClick = { showDiagnosticsDialog = true },
+                                modifier = Modifier.testTag("profile_ai_diagnostics_button")
+                            )
                         }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        OutlinedButton(
-                            onClick = { showDiagnosticsDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("profile_ai_diagnostics_button")
-                        ) {
-                            Text("Diagnostik", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
+                    )
                 }
             }
 
@@ -1546,18 +1316,12 @@ fun ProfileScreen(
                     val updateState by appUpdateManager.state.collectAsState()
                     val isBusy = updateState is AppUpdateState.Checking || updateState is AppUpdateState.Downloading
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_app_update_card"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
+                    ZevraCard(
+                        contentPadding = 16.dp,
+                        modifier = Modifier.testTag("profile_app_update_card")
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -1565,30 +1329,21 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.SystemUpdate,
-                                        contentDescription = null,
-                                        tint = EmeraldDark,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                ZevraIconBadge(
+                                    icon = Icons.Default.SystemUpdate,
+                                    tint = zevraColors.accentText,
+                                    size = 40.dp,
+                                    iconSize = 20.dp
+                                )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
                                         text = "Zevra v${BuildConfig.VERSION_NAME}",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
+                                        style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = "Byggkod ${BuildConfig.VERSION_CODE} • Uppdatera direkt i appen",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1596,22 +1351,25 @@ fun ProfileScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            OutlinedButton(
-                                onClick = { appUpdateManager.checkForUpdates(manual = true) },
-                                enabled = !isBusy,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("check_app_update_button")
-                            ) {
-                                if (isBusy) {
+                            if (isBusy) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("check_app_update_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = zevraColors.brandPrimary
                                     )
-                                } else {
-                                    Text("Sök uppdatering", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
+                            } else {
+                                ZevraSecondaryButton(
+                                    text = "Sök uppdatering",
+                                    onClick = { appUpdateManager.checkForUpdates(manual = true) },
+                                    modifier = Modifier.testTag("check_app_update_button")
+                                )
                             }
                         }
                     }
@@ -1620,25 +1378,15 @@ fun ProfileScreen(
 
             // Sign Out Button
             item {
-                OutlinedButton(
+                ZevraSecondaryButton(
+                    text = "Logga ut",
                     onClick = onSignOut,
+                    icon = Icons.AutoMirrored.Filled.Logout,
+                    contentColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("sign_out_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Logga ut", fontWeight = FontWeight.SemiBold)
-                }
+                        .testTag("sign_out_button")
+                )
             }
 
             item {
@@ -1657,12 +1405,12 @@ fun ProfileScreen(
         if (showAiMemoryDialog) {
             AlertDialog(
                 onDismissRequest = { showAiMemoryDialog = false },
-                title = { Text("AI:ns inlärda regler", fontWeight = FontWeight.Bold) },
+                title = { Text("AI:ns inlärda regler", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     if (learnedCorrections.isEmpty()) {
                         Text(
                             text = "AI:n har inga sparade regler än. När du rättar en analyserad måltid sparas din feedback här så att AI:n gör rätt i framtiden.",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
@@ -1670,27 +1418,24 @@ fun ProfileScreen(
                             items(learnedCorrections.size) { index ->
                                 val corr = learnedCorrections[index]
                                 val ruleId = corr.id.ifBlank { corr.correctionId }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                ) {
+                                ZevraSubtleSurface(radius = 12.dp) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
+                                            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = corr.learningRule,
-                                                fontSize = 12.sp,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             if (corr.originalDish.isNotBlank() && corr.correctedDish.isNotBlank()) {
                                                 Text(
                                                     text = "${corr.originalDish} → ${corr.correctedDish}",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = zevraColors.accentText
                                                 )
                                             }
                                         }
@@ -1719,30 +1464,6 @@ fun ProfileScreen(
                     }
                 }
             )
-        }
-    }
-}
-
-@Composable
-private fun TargetPill(
-    label: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = color.copy(alpha = 0.1f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.22f))
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
         }
     }
 }

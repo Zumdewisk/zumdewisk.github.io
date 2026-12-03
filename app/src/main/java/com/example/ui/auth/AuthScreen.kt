@@ -6,11 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +26,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
@@ -40,19 +36,13 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,8 +80,16 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.theme.ZevraTheme
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -474,6 +471,9 @@ fun AuthScreen(
     var passwordInput by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
 
+    val zevraColors = ZevraTheme.colors
+    val zevraSpacing = ZevraTheme.spacing
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -483,11 +483,11 @@ fun AuthScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .systemBarsPadding()
-                .padding(24.dp),
+                .padding(horizontal = zevraSpacing.xxl, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(zevraSpacing.sectionGap)
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Brand Header
             Column(
@@ -506,14 +506,13 @@ fun AuthScreen(
 
                 Text(
                     text = "Zevra",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
                 Text(
                     text = "Din smarta AI-kostcoach och matdagbok",
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 4.dp, start = 16.dp, end = 16.dp)
@@ -542,13 +541,12 @@ fun AuthScreen(
                 )
             }
 
-            // Status Messages (Error or Info)
+            // Status Messages (Error with SelectionContainer or Info banner)
             if (errorMessage != null) {
-                Surface(
+                ZevraSubtleSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                    radius = 14.dp,
+                    color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
@@ -558,7 +556,7 @@ fun AuthScreen(
                         Icon(
                             imageVector = Icons.Default.ErrorOutline,
                             contentDescription = "Inloggningsfel",
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(20.dp)
                         )
                         SelectionContainer {
@@ -573,52 +571,29 @@ fun AuthScreen(
                 }
             }
 
-            if (infoMessage != null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = EmeraldPrimary.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircleOutline,
-                            contentDescription = "Information",
-                            tint = EmeraldDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = infoMessage ?: "",
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
-                }
-            }
+            ZevraStatusBanner(
+                visible = infoMessage != null,
+                message = infoMessage.orEmpty(),
+                type = ZevraBannerType.Success
+            )
 
             // Sign In Methods Container
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            ZevraCard(
+                hero = true,
+                contentPadding = 18.dp
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // Method 1: Google Sign In Button
-                    Button(
+                    ZevraPrimaryButton(
+                        text = "Fortsätt med Google",
+                        loadingText = "Loggar in...",
+                        isLoading = isLoading,
+                        enabled = !isLoading,
+                        modifier = Modifier.testTag("google_signin_button"),
                         onClick = {
                             isLoading = true
                             errorMessage = null
@@ -639,37 +614,8 @@ fun AuthScreen(
                                     isLoading = false
                                 }
                             )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("google_signin_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
-                        ),
-                        enabled = !isLoading
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = Color.Black,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = "Fortsätt med Google",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
                         }
-                    }
+                    )
 
                     // Divider with Text
                     Row(
@@ -693,41 +639,18 @@ fun AuthScreen(
                     }
 
                     // Method 2: Email & Password Auth Tabs
-                    TabRow(
-                        selectedTabIndex = selectedTab,
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                        divider = {}
-                    ) {
-                        Tab(
-                            selected = selectedTab == 0,
-                            onClick = {
-                                selectedTab = 0
-                                errorMessage = null
-                                infoMessage = null
-                            },
-                            text = {
-                                Text(
-                                    text = "Logga in",
-                                    fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                        )
-                        Tab(
-                            selected = selectedTab == 1,
-                            onClick = {
-                                selectedTab = 1
-                                errorMessage = null
-                                infoMessage = null
-                            },
-                            text = {
-                                Text(
-                                    text = "Skapa konto",
-                                    fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
-                        )
-                    }
+                    ZevraSegmentedTabs(
+                        tabs = listOf(
+                            ZevraSegmentTab(title = "Logga in"),
+                            ZevraSegmentTab(title = "Skapa konto")
+                        ),
+                        selectedIndex = selectedTab,
+                        onSelect = { idx ->
+                            selectedTab = idx
+                            errorMessage = null
+                            infoMessage = null
+                        }
+                    )
 
                     // Email Input Field
                     OutlinedTextField(
@@ -750,8 +673,8 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            focusedBorderColor = zevraColors.brandPrimary,
+                            unfocusedBorderColor = zevraColors.subtleOutline
                         ),
                         enabled = !isLoading
                     )
@@ -824,8 +747,8 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = EmeraldPrimary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            focusedBorderColor = zevraColors.brandPrimary,
+                            unfocusedBorderColor = zevraColors.subtleOutline
                         ),
                         enabled = !isLoading
                     )
@@ -868,18 +791,17 @@ fun AuthScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                            .height(50.dp),
+                        shape = RoundedCornerShape(ZevraTheme.radii.button),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            containerColor = zevraColors.surfaceTint,
+                            contentColor = zevraColors.accentText
                         ),
                         enabled = !isLoading
                     ) {
                         Text(
                             text = if (selectedTab == 0) "Logga in med e-post" else "Skapa konto med e-post",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
 
@@ -901,18 +823,23 @@ fun AuthScreen(
                             Text(
                                 text = "Glömt lösenordet?",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = zevraColors.accentText
                             )
                         }
                     }
 
                     // Divider before Guest Sign-in
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        color = zevraColors.subtleOutline.copy(alpha = 0.6f)
                     )
 
                     // Method 3: Anonymous / Guest Sign-In
-                    OutlinedButton(
+                    ZevraSecondaryButton(
+                        text = "Fortsätt som gäst",
+                        icon = Icons.Default.PersonOutline,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        enabled = !isLoading,
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             isLoading = true
                             errorMessage = null
@@ -928,30 +855,8 @@ fun AuthScreen(
                                 },
                                 scope = coroutineScope
                             )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                        enabled = !isLoading
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PersonOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Fortsätt som gäst",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
                         }
-                    }
+                    )
                 }
             }
 
@@ -972,32 +877,13 @@ private fun FeatureRow(
     title: String,
     description: String
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(EmeraldPrimary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+    ZevraCard(contentPadding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ZevraIconBadge(
+                icon = icon,
+                size = 44.dp,
+                iconSize = 22.dp
+            )
 
             Spacer(modifier = Modifier.width(14.dp))
 
@@ -1005,7 +891,6 @@ private fun FeatureRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(

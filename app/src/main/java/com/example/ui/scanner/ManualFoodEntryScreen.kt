@@ -3,7 +3,6 @@ package com.example.ui.scanner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,14 +39,11 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.LocalMall
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Scale
@@ -56,10 +52,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -67,13 +60,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -82,7 +71,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -113,12 +102,21 @@ import com.example.data.model.SwedishFoodDatabase
 import com.example.data.model.SwedishFoodEntry
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
-import com.example.ui.theme.MacroCarbs
-import com.example.ui.theme.MacroFat
-import com.example.ui.theme.MacroProtein
+import com.example.ui.components.KeyboardAwareModalBottomSheet
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraMacroPill
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.formatMacroDecimal
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -135,6 +133,9 @@ fun ManualFoodEntryScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+    val zevraSpacing = ZevraTheme.spacing
 
     LaunchedEffect(Unit) {
         FavoritesManager.ensureLoaded(context)
@@ -259,7 +260,7 @@ fun ManualFoodEntryScreen(
                             aiSearchMessage = err.localizedMessage ?: "Kunde inte nå AI-livsmedelsdatabasen. Försök igen."
                         }
                     }
-                } catch (e: kotlinx.coroutines.CancellationException) {
+                } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     aiSearchIsError = true
@@ -272,10 +273,10 @@ fun ManualFoodEntryScreen(
     }
 
     // Auto-search: when user types >= 3 chars and pauses, auto-query global database if local hits are few
-    androidx.compose.runtime.LaunchedEffect(searchQuery) {
+    LaunchedEffect(searchQuery) {
         val q = searchQuery.trim()
         if (q.length >= 3 && !q.equals(lastAutoSearchedQuery, ignoreCase = true)) {
-            kotlinx.coroutines.delay(750)
+            delay(750)
             val currentLocalHits = SwedishFoodDatabase.search(q, selectedTypeFilter)
             if (currentLocalHits.size <= 2 && !isAiSearching) {
                 performGlobalAiSearch(q)
@@ -283,16 +284,28 @@ fun ManualFoodEntryScreen(
         }
     }
 
+    val aiAccent = Color(0xFF8B5CF6)
+
     Scaffold(
+        containerColor = zevraColors.background,
         topBar = {
             TopAppBar(
-                title = { Text("Logga mat manuellt", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = "Logga mat manuellt",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Tillbaka")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = zevraColors.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
             )
         }
     ) { innerPadding ->
@@ -301,16 +314,15 @@ fun ManualFoodEntryScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = zevraSpacing.screenHorizontal, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Meal Category FilterChips (Frukost, Lunch, Middag, Mellanmål, Övrigt)
             item(key = "meal_category_chips") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 2.dp),
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
@@ -325,9 +337,10 @@ fun ManualFoodEntryScreen(
                             onClick = { selectedMealType = catKey },
                             label = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.Black
-                            )
+                                selectedContainerColor = zevraColors.brandPrimary,
+                                selectedLabelColor = zevraColors.onBrandPrimary
+                            ),
+                            border = null
                         )
                     }
                 }
@@ -335,31 +348,15 @@ fun ManualFoodEntryScreen(
 
             // Tabs: Sök vs Favoriter & Vanliga vs Eget
             item(key = "entry_mode_tabs") {
-                TabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = EmeraldPrimary,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        modifier = Modifier.testTag("tab_search_food"),
-                        text = { Text("Sök", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        modifier = Modifier.testTag("tab_favorites_recent"),
-                        text = { Text("Favoriter & Vanliga", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
-                    )
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        modifier = Modifier.testTag("tab_custom_food"),
-                        text = { Text("Eget", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
-                    )
-                }
+                ZevraSegmentedTabs(
+                    tabs = listOf(
+                        ZevraSegmentTab(title = "Sök", testTag = "tab_search_food"),
+                        ZevraSegmentTab(title = "Favoriter", testTag = "tab_favorites_recent"),
+                        ZevraSegmentTab(title = "Eget", testTag = "tab_custom_food")
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it }
+                )
             }
 
             if (selectedTab == 0) {
@@ -385,7 +382,7 @@ fun ManualFoodEntryScreen(
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp,
-                                            color = Color(0xFF8B5CF6)
+                                            color = aiAccent
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                     }
@@ -413,17 +410,17 @@ fun ManualFoodEntryScreen(
                                 .weight(1f)
                                 .focusRequester(searchFocusRequester)
                                 .testTag("food_search_input"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(zevraRadii.card),
                             singleLine = true
                         )
 
                         if (aiNutritionService != null) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = EmeraldPrimary,
+                                shape = RoundedCornerShape(zevraRadii.card),
+                                color = zevraColors.brandPrimary,
                                 modifier = Modifier
                                     .size(54.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(zevraRadii.card))
                                     .clickable { showVoiceLogSheet = true }
                                     .testTag("voice_log_mic_button")
                             ) {
@@ -431,7 +428,7 @@ fun ManualFoodEntryScreen(
                                     Icon(
                                         imageVector = Icons.Default.Mic,
                                         contentDescription = "Röstlogga måltid med AI",
-                                        tint = Color.Black,
+                                        tint = zevraColors.onBrandPrimary,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -452,112 +449,67 @@ fun ManualFoodEntryScreen(
                             onClick = { selectedTypeFilter = null },
                             label = { Text("Alla", fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary.copy(alpha = 0.2f),
-                                selectedLabelColor = EmeraldDark
-                            )
+                                selectedContainerColor = zevraColors.brandPrimary.copy(alpha = 0.18f),
+                                selectedLabelColor = zevraColors.accentText
+                            ),
+                            border = null
                         )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.SUPERMARKET,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.SUPERMARKET) null else FoodEntryType.SUPERMARKET },
-                            label = { Text("🛒 Matbutik", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF0284C7).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFF0284C7)
+                        listOf(
+                            FoodEntryType.SUPERMARKET to "🛒 Matbutik",
+                            FoodEntryType.MEAL to "🍲 Måltider",
+                            FoodEntryType.BRAND to "🏷️ Varumärken",
+                            FoodEntryType.FASTFOOD to "🍔 Snabbmat",
+                            FoodEntryType.BASIC to "🥦 Basvaror",
+                            FoodEntryType.DRINK to "🥤 Drycker",
+                            FoodEntryType.GLOBAL_AI to "✨ AI-sök"
+                        ).forEach { (type, label) ->
+                            val chipColor = foodEntryBadgeColor(type.badgeColorHex)
+                            FilterChip(
+                                selected = selectedTypeFilter == type,
+                                onClick = { selectedTypeFilter = if (selectedTypeFilter == type) null else type },
+                                label = { Text(label, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = chipColor.copy(alpha = if (zevraColors.isDark) 0.22f else 0.14f),
+                                    selectedLabelColor = chipColor
+                                ),
+                                border = null
                             )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.MEAL,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.MEAL) null else FoodEntryType.MEAL },
-                            label = { Text("🍲 Måltider", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF059669).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFF059669)
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.BRAND,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.BRAND) null else FoodEntryType.BRAND },
-                            label = { Text("🏷️ Varumärken", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF2563EB).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFF2563EB)
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.FASTFOOD,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.FASTFOOD) null else FoodEntryType.FASTFOOD },
-                            label = { Text("🍔 Snabbmat", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFDC2626).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFFDC2626)
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.BASIC,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.BASIC) null else FoodEntryType.BASIC },
-                            label = { Text("🥦 Basvaror", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFD97706).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFFD97706)
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.DRINK,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.DRINK) null else FoodEntryType.DRINK },
-                            label = { Text("🥤 Drycker", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF06B6D4).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFF0891B2)
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedTypeFilter == FoodEntryType.GLOBAL_AI,
-                            onClick = { selectedTypeFilter = if (selectedTypeFilter == FoodEntryType.GLOBAL_AI) null else FoodEntryType.GLOBAL_AI },
-                            label = { Text("✨ AI-sök", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFF8B5CF6).copy(alpha = 0.2f),
-                                selectedLabelColor = Color(0xFF8B5CF6)
-                            )
-                        )
+                        }
                     }
                 }
 
                 // AI Global Search Banner (Butik och Globalt)
                 item(key = "global_ai_search_banner") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isAiSearching) {
-                                performGlobalAiSearch(searchQuery)
-                            }
-                            .testTag("global_ai_search_banner"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF8B5CF6).copy(alpha = 0.12f)),
-                        border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.4f))
+                    ZevraCard(
+                        modifier = Modifier.testTag("global_ai_search_banner"),
+                        containerColor = aiAccent.copy(alpha = if (zevraColors.isDark) 0.16f else 0.09f),
+                        contentPadding = 12.dp,
+                        onClick = {
+                            if (!isAiSearching) performGlobalAiSearch(searchQuery)
+                        }
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                                    .background(aiAccent.copy(alpha = 0.18f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isAiSearching) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = Color(0xFF8B5CF6)
+                                        color = aiAccent
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.AutoAwesome,
                                         contentDescription = null,
-                                        tint = Color(0xFF8B5CF6),
+                                        tint = aiAccent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -566,8 +518,8 @@ fun ManualFoodEntryScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isAiSearching) "Söker i AI-livsmedelsdatabasen..." else "AI-livsmedelsdatabas (butik och globalt)",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -576,7 +528,7 @@ fun ManualFoodEntryScreen(
                                     } else {
                                         "Skriv en vara ovan och sök bland varor från svenska butiker och världen"
                                     },
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -584,9 +536,9 @@ fun ManualFoodEntryScreen(
                             if (!isAiSearching && searchQuery.isNotBlank()) {
                                 Button(
                                     onClick = { performGlobalAiSearch(searchQuery) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    shape = RoundedCornerShape(zevraRadii.pill),
+                                    colors = ButtonDefaults.buttonColors(containerColor = aiAccent),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text("Sök AI", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                 }
@@ -597,27 +549,17 @@ fun ManualFoodEntryScreen(
 
                 if (aiSearchMessage != null) {
                     item(key = "ai_search_status") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = aiSearchMessage!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (aiSearchIsError) MaterialTheme.colorScheme.error else Color(0xFF059669),
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ZevraStatusBanner(
+                                visible = true,
+                                message = aiSearchMessage.orEmpty(),
+                                type = if (aiSearchIsError) ZevraBannerType.Error else ZevraBannerType.Success
                             )
                             if (aiSearchIsError && searchQuery.isNotBlank() && !isAiSearching) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                OutlinedButton(
-                                    onClick = { performGlobalAiSearch(searchQuery) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text("Försök igen", fontSize = 11.sp, maxLines = 1, softWrap = false)
-                                }
+                                ZevraSecondaryButton(
+                                    text = "Försök igen",
+                                    onClick = { performGlobalAiSearch(searchQuery) }
+                                )
                             }
                         }
                     }
@@ -626,8 +568,8 @@ fun ManualFoodEntryScreen(
                 // Results counter
                 item(key = "results_counter") {
                     Text(
-                        text = "${searchResults.size} träffar (tryck för att välja portion eller mängd):",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "${searchResults.size} träffar (tryck för att välja portion eller mängd)",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -635,12 +577,12 @@ fun ManualFoodEntryScreen(
                 // Results list or Empty State
                 if (searchResults.isEmpty()) {
                     item(key = "empty_search_state") {
-                        Card(
+                        ZevraSubtleSurface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(vertical = 4.dp),
+                            color = zevraColors.surfaceSubtle,
+                            radius = zevraRadii.card
                         ) {
                             Column(
                                 modifier = Modifier
@@ -651,13 +593,13 @@ fun ManualFoodEntryScreen(
                             ) {
                                 Text(
                                     text = if (searchQuery.isNotBlank()) "Hittade inte '${searchQuery.trim()}' lokalt" else "Inga livsmedel hittades",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 14.sp
+                                    textAlign = TextAlign.Center
                                 )
                                 Text(
                                     text = "Vår globala AI-databas täcker all mat i hela världen – inklusive svenska och internationella restauranger, märken och butiksvaror.",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
@@ -665,8 +607,8 @@ fun ManualFoodEntryScreen(
                                     Button(
                                         onClick = { performGlobalAiSearch(searchQuery) },
                                         enabled = !isAiSearching,
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                                        shape = RoundedCornerShape(zevraRadii.button),
+                                        colors = ButtonDefaults.buttonColors(containerColor = aiAccent),
                                         modifier = Modifier.testTag("ai_search_empty_state_button")
                                     ) {
                                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -695,19 +637,11 @@ fun ManualFoodEntryScreen(
                 // Favoriter, Vanligaste (Topp 15) & Senast loggade
                 if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
                     item(key = "fav_save_error") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = saveMealError!!,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
+                        ZevraStatusBanner(
+                            visible = true,
+                            message = saveMealError.orEmpty(),
+                            type = ZevraBannerType.Error
+                        )
                     }
                 }
                 favoritesAndRecentItems(
@@ -764,19 +698,11 @@ fun ManualFoodEntryScreen(
                 // Custom food tab (inside the same unified LazyColumn for full-page scrolling)
                 if (!saveMealError.isNullOrBlank() && foodForPortionConfig == null) {
                     item(key = "custom_save_error") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = saveMealError!!,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
+                        ZevraStatusBanner(
+                            visible = true,
+                            message = saveMealError.orEmpty(),
+                            type = ZevraBannerType.Error
+                        )
                     }
                 }
                 customFoodEntryItems(
@@ -870,6 +796,12 @@ fun ManualFoodEntryScreen(
     }
 }
 
+@Composable
+private fun foodEntryBadgeColor(hex: Long): Color {
+    val base = Color(hex)
+    return if (ZevraTheme.colors.isDark) lerp(base, Color.White, 0.30f) else base
+}
+
 /**
  * High-quality food card showing brand tag, meal type, portion guide, and per-100g macros.
  */
@@ -880,161 +812,158 @@ private fun FoodResultCard(
     onToggleFavorite: () -> Unit = {},
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .testTag("food_item_${food.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    val zevraColors = ZevraTheme.colors
+    val badgeColor = foodEntryBadgeColor(food.itemType.badgeColorHex)
+
+    ZevraCard(
+        modifier = Modifier.testTag("food_item_${food.id}"),
+        contentPadding = 14.dp,
+        onClick = onClick
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Type & Brand Pills
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Type & Brand Pills
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Type Badge
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = badgeColor.copy(alpha = if (zevraColors.isDark) 0.20f else 0.12f)
                 ) {
-                    // Type Badge
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(food.itemType.badgeColorHex).copy(alpha = 0.15f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            if (food.itemType == FoodEntryType.GLOBAL_AI) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color(food.itemType.badgeColorHex),
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                            }
-                            Text(
-                                text = food.itemType.label,
-                                color = Color(food.itemType.badgeColorHex),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                        if (food.itemType == FoodEntryType.GLOBAL_AI) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(11.dp)
                             )
+                            Spacer(modifier = Modifier.width(3.dp))
                         }
-                    }
-
-                    // Brand Pill if available
-                    if (!food.brand.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                text = food.brand,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        Text(
+                            text = food.itemType.label,
+                            color = badgeColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
-                // Calories per 100g or 100ml + Favorite toggle
-                val unitLabel = if (food.itemType == FoodEntryType.DRINK) "100ml" else "100g"
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "${food.caloriesPer100g} kcal/$unitLabel",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("favorite_toggle_${food.id}")
+                // Brand Pill if available
+                if (!food.brand.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = zevraColors.surfaceTint
                     ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                            contentDescription = if (isFavorite) "Ta bort från favoriter" else "Spara som favorit",
-                            tint = if (isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            text = food.brand,
+                            color = zevraColors.accentText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Food Name
-            Text(
-                text = food.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Portion description
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Restaurant,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
-                )
+            // Calories per 100g or 100ml + Favorite toggle
+            val unitLabel = if (food.itemType == FoodEntryType.DRINK) "100ml" else "100g"
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${food.standardPortionDescription} (${food.standardPortionGrams} g)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
+                    text = "${food.caloriesPer100g} kcal/$unitLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = zevraColors.accentText
                 )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Macro summary per 100g
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "P: ${com.example.ui.util.formatMacroDecimal(food.proteinPer100g)}g",
-                    fontSize = 11.sp,
-                    color = MacroProtein,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "K: ${com.example.ui.util.formatMacroDecimal(food.carbsPer100g)}g",
-                    fontSize = 11.sp,
-                    color = MacroCarbs,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "F: ${com.example.ui.util.formatMacroDecimal(food.fatPer100g)}g",
-                    fontSize = 11.sp,
-                    color = MacroFat,
-                    fontWeight = FontWeight.Bold
-                )
-                if (food.fiberPer100g > 0) {
-                    Text(
-                        text = "Fiber: ${com.example.ui.util.formatMacroDecimal(food.fiberPer100g)}g",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("favorite_toggle_${food.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        contentDescription = if (isFavorite) "Ta bort från favoriter" else "Spara som favorit",
+                        tint = if (isFavorite) zevraColors.carbs else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Food Name
+        Text(
+            text = food.name,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Portion description
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Restaurant,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = "${food.standardPortionDescription} (${food.standardPortionGrams} g)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Macro summary per 100g
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "P: ${formatMacroDecimal(food.proteinPer100g)}g",
+                style = MaterialTheme.typography.labelSmall,
+                color = zevraColors.protein,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "K: ${formatMacroDecimal(food.carbsPer100g)}g",
+                style = MaterialTheme.typography.labelSmall,
+                color = zevraColors.carbs,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "F: ${formatMacroDecimal(food.fatPer100g)}g",
+                style = MaterialTheme.typography.labelSmall,
+                color = zevraColors.fat,
+                fontWeight = FontWeight.Bold
+            )
+            if (food.fiberPer100g > 0) {
+                Text(
+                    text = "Fiber: ${formatMacroDecimal(food.fiberPer100g)}g",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1105,11 +1034,14 @@ private fun PortionQuantityConfigSheet(
         food.toIngredient(effectiveGrams)
     }
 
-    com.example.ui.components.KeyboardAwareModalBottomSheet(
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+
+    KeyboardAwareModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = zevraRadii.sheet, topEnd = zevraRadii.sheet),
+        containerColor = zevraColors.surface
     ) {
         Column(
             modifier = Modifier
@@ -1128,9 +1060,9 @@ private fun PortionQuantityConfigSheet(
                     if (!food.brand.isNullOrBlank()) {
                         Text(
                             text = food.brand.uppercase(),
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = EmeraldPrimary,
+                            color = zevraColors.accentText,
                             letterSpacing = 1.sp
                         )
                     }
@@ -1147,16 +1079,16 @@ private fun PortionQuantityConfigSheet(
                     )
                 }
 
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Stäng")
                 }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = zevraColors.subtleOutline)
 
             // Meal Type Selector
             Text(
-                text = "Måltidskategori:",
+                text = "Måltidskategori",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1180,9 +1112,10 @@ private fun PortionQuantityConfigSheet(
                         onClick = { activeMealType = catKey },
                         label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EmeraldPrimary,
-                            selectedLabelColor = Color.Black
-                        )
+                            selectedContainerColor = zevraColors.brandPrimary,
+                            selectedLabelColor = zevraColors.onBrandPrimary
+                        ),
+                        border = null
                     )
                 }
             }
@@ -1191,7 +1124,7 @@ private fun PortionQuantityConfigSheet(
 
             // Unit Mode Selector (Portion vs Vikt vs Volym)
             Text(
-                text = "Välj hur du vill ange mängden:",
+                text = "Välj hur du vill ange mängden",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1203,7 +1136,6 @@ private fun PortionQuantityConfigSheet(
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Option 1: Portion
                 UnitModeCard(
                     icon = Icons.Default.Restaurant,
                     title = "Normal portion",
@@ -1213,7 +1145,6 @@ private fun PortionQuantityConfigSheet(
                     onClick = { unitMode = 0 }
                 )
 
-                // Option 2: Vikt
                 UnitModeCard(
                     icon = Icons.Default.Scale,
                     title = "Vikt",
@@ -1223,7 +1154,6 @@ private fun PortionQuantityConfigSheet(
                     onClick = { unitMode = 1 }
                 )
 
-                // Option 3: Volym
                 UnitModeCard(
                     icon = Icons.Default.LocalDrink,
                     title = "Volym",
@@ -1240,25 +1170,25 @@ private fun PortionQuantityConfigSheet(
             when (unitMode) {
                 0 -> {
                     // --- PORTION MODE ---
-                    Card(
+                    ZevraSubtleSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        radius = zevraRadii.card,
+                        color = zevraColors.surfaceSubtle
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Info, contentDescription = null, tint = zevraColors.accentText, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "1 normal portion är ${food.standardPortionGrams} g (${food.standardPortionDescription})",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             Text(
                                 text = "Baserad på vad en vuxen människa normalt äter som en medelportion.",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -1274,17 +1204,20 @@ private fun PortionQuantityConfigSheet(
                             ) {
                                 listOf("0.5", "1", "1.5", "2").forEach { mult ->
                                     val isCurrent = portionMultiplierStr == mult
-                                    OutlinedButton(
-                                        onClick = { portionMultiplierStr = mult },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = if (isCurrent) EmeraldPrimary else Color.Transparent,
-                                            contentColor = if (isCurrent) Color.Black else MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        border = BorderStroke(1.dp, if (isCurrent) EmeraldPrimary else MaterialTheme.colorScheme.outlineVariant),
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                    ZevraSubtleSurface(
+                                        radius = zevraRadii.pill,
+                                        color = if (isCurrent) zevraColors.brandPrimary else zevraColors.surface,
+                                        onClick = { portionMultiplierStr = mult }
                                     ) {
-                                        Text("${mult}x", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        Text(
+                                            text = "${mult}x",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isCurrent) zevraColors.onBrandPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1304,9 +1237,9 @@ private fun PortionQuantityConfigSheet(
                                         portionMultiplierStr = String.format(java.util.Locale.US, "%.2f", next).trimEnd('0').trimEnd('.')
                                     },
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
+                                        .background(zevraColors.surface)
                                 ) {
                                     Icon(Icons.Default.Remove, contentDescription = "Minska portion")
                                 }
@@ -1317,7 +1250,7 @@ private fun PortionQuantityConfigSheet(
                                     label = { Text("Antal portioner") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(zevraRadii.pill),
                                     singleLine = true
                                 )
 
@@ -1328,9 +1261,9 @@ private fun PortionQuantityConfigSheet(
                                         portionMultiplierStr = String.format(java.util.Locale.US, "%.2f", next).trimEnd('0').trimEnd('.')
                                     },
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
+                                        .background(zevraColors.surface)
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = "Öka portion")
                                 }
@@ -1340,10 +1273,10 @@ private fun PortionQuantityConfigSheet(
                 }
                 1 -> {
                     // --- WEIGHT MODE (g, hg, kg) ---
-                    Card(
+                    ZevraSubtleSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        radius = zevraRadii.card,
+                        color = zevraColors.surfaceSubtle
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             // Weight Unit Selector
@@ -1357,30 +1290,25 @@ private fun PortionQuantityConfigSheet(
                                         onClick = { weightUnit = u },
                                         label = { Text(u.label, fontSize = 11.sp) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = EmeraldPrimary,
-                                            selectedLabelColor = Color.Black
-                                        )
+                                            selectedContainerColor = zevraColors.brandPrimary,
+                                            selectedLabelColor = zevraColors.onBrandPrimary
+                                        ),
+                                        border = null
                                     )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Row(
+                            OutlinedTextField(
+                                value = weightAmountStr,
+                                onValueChange = { weightAmountStr = it },
+                                label = { Text("Vikt i ${weightUnit.shortLabel}") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = weightAmountStr,
-                                    onValueChange = { weightAmountStr = it },
-                                    label = { Text("Vikt i ${weightUnit.shortLabel}") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
-                                )
-                            }
+                                shape = RoundedCornerShape(zevraRadii.pill),
+                                singleLine = true
+                            )
 
                             // Quick adjustment buttons
                             Row(
@@ -1391,15 +1319,24 @@ private fun PortionQuantityConfigSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 listOf(50, 100, 150, 200, 300).forEach { gramsPreset ->
-                                    OutlinedButton(
+                                    val activePreset = weightUnit == FoodUnit.GRAM && weightAmountStr == gramsPreset.toString()
+                                    ZevraSubtleSurface(
+                                        radius = zevraRadii.pill,
+                                        color = if (activePreset) zevraColors.brandPrimary else zevraColors.surface,
                                         onClick = {
                                             weightUnit = FoodUnit.GRAM
                                             weightAmountStr = gramsPreset.toString()
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                        }
                                     ) {
-                                        Text("${gramsPreset} g", fontSize = 11.sp, maxLines = 1, softWrap = false)
+                                        Text(
+                                            text = "${gramsPreset} g",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (activePreset) zevraColors.onBrandPrimary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
                                     }
                                 }
                             }
@@ -1408,10 +1345,10 @@ private fun PortionQuantityConfigSheet(
                 }
                 2 -> {
                     // --- VOLUME MODE (dl, ml, l, msk, tsk) ---
-                    Card(
+                    ZevraSubtleSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        radius = zevraRadii.card,
+                        color = zevraColors.surfaceSubtle
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             // Volume Unit Selector
@@ -1427,9 +1364,10 @@ private fun PortionQuantityConfigSheet(
                                         onClick = { volumeUnit = u },
                                         label = { Text(u.shortLabel, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = EmeraldPrimary,
-                                            selectedLabelColor = Color.Black
-                                        )
+                                            selectedContainerColor = zevraColors.brandPrimary,
+                                            selectedLabelColor = zevraColors.onBrandPrimary
+                                        ),
+                                        border = null
                                     )
                                 }
                             }
@@ -1442,13 +1380,13 @@ private fun PortionQuantityConfigSheet(
                                 label = { Text("Volym i ${volumeUnit.shortLabel}") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(zevraRadii.pill),
                                 singleLine = true
                             )
 
                             Text(
                                 text = "Motsvarar ca $effectiveGrams gram (baserat på livsmedlets densitet).",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp)
                             )
@@ -1460,77 +1398,93 @@ private fun PortionQuantityConfigSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Dynamic Live Nutrition Calculation Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.5f))
+            ZevraCard(
+                hero = true,
+                highlighted = true
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Beräknat näringsinnehåll",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "För $effectiveGrams gram",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
                         Text(
-                            text = "${currentIngredient.calories} kcal",
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = EmeraldPrimary
+                            text = "Beräknat näringsinnehåll",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "För $effectiveGrams gram",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                    Text(
+                        text = "${currentIngredient.calories} kcal",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = zevraColors.accentText
+                    )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        MacroStatItem(label = "Protein", value = "${formatMacroDecimal(currentIngredient.protein)}g", color = MacroProtein)
-                        MacroStatItem(label = "Kolhydrater", value = "${formatMacroDecimal(currentIngredient.carbs)}g", color = MacroCarbs)
-                        MacroStatItem(label = "Fett", value = "${formatMacroDecimal(currentIngredient.fat)}g", color = MacroFat)
-                        MacroStatItem(label = "Fiber", value = "${formatMacroDecimal(currentIngredient.fiber)}g", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ZevraMacroPill(
+                        label = "Protein",
+                        value = "${formatMacroDecimal(currentIngredient.protein)}g",
+                        color = zevraColors.protein,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZevraMacroPill(
+                        label = "Kolhydrater",
+                        value = "${formatMacroDecimal(currentIngredient.carbs)}g",
+                        color = zevraColors.carbs,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZevraMacroPill(
+                        label = "Fett",
+                        value = "${formatMacroDecimal(currentIngredient.fat)}g",
+                        color = zevraColors.fat,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ZevraMacroPill(
+                        label = "Fiber",
+                        value = "${formatMacroDecimal(currentIngredient.fiber)}g",
+                        color = zevraColors.fiber,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             if (!saveError.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = saveError,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                    )
-                }
+                ZevraStatusBanner(
+                    visible = true,
+                    message = saveError,
+                    type = ZevraBannerType.Error
+                )
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
             // Confirm & Save Button
-            Button(
+            ZevraPrimaryButton(
+                text = "Logga i dagboken (${currentIngredient.calories} kcal)",
+                loadingText = "Sparar i dagboken...",
+                isLoading = isSaving,
+                enabled = !isSaving,
+                icon = Icons.Default.Check,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("confirm_log_food_button"),
                 onClick = {
-                    if (isSaving) return@Button
+                    if (isSaving) return@ZevraPrimaryButton
                     val unitLabel = when (unitMode) {
                         0 -> "$portionMultiplierStr portion ($effectiveGrams g)"
                         1 -> "$weightAmountStr ${weightUnit.shortLabel}"
@@ -1553,40 +1507,8 @@ private fun PortionQuantityConfigSheet(
                         aiAnalyzed = false
                     )
                     onConfirmSave(meal)
-                },
-                enabled = !isSaving,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("confirm_log_food_button"),
-                shape = RoundedCornerShape(27.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = Color.Black
-                )
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.5.dp,
-                        color = Color.Black
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Sparar i dagboken...",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                } else {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Logga i dagboken (${currentIngredient.calories} kcal)",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
                 }
-            }
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -1605,13 +1527,14 @@ private fun UnitModeCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onClick() },
-        shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) EmeraldPrimary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.5.dp, if (isSelected) EmeraldPrimary else Color.Transparent)
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
+
+    ZevraSubtleSurface(
+        modifier = modifier,
+        radius = zevraRadii.card,
+        color = if (isSelected) zevraColors.surfaceTint else zevraColors.surfaceSubtle,
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -1620,39 +1543,28 @@ private fun UnitModeCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (isSelected) zevraColors.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = title,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+                color = if (isSelected) zevraColors.accentText else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                fontSize = 10.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-/**
- * Single item in macro breakdown
- */
-@Composable
-private fun MacroStatItem(
-    label: String,
-    value: String,
-    color: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = color)
     }
 }
 
@@ -1684,7 +1596,7 @@ private fun LazyListScope.customFoodEntryItems(
             label = { Text("Maträtt / Livsmedelsnamn") },
             placeholder = { Text("T.ex. Hemlagad fiskgratäng") },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             singleLine = true
         )
     }
@@ -1696,7 +1608,7 @@ private fun LazyListScope.customFoodEntryItems(
             label = { Text("Varumärke / Tillverkare (valfritt)") },
             placeholder = { Text("T.ex. Hemlagat, Felix, ICA") },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             singleLine = true
         )
     }
@@ -1708,7 +1620,7 @@ private fun LazyListScope.customFoodEntryItems(
             label = { Text("Kalorier (kcal)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(14.dp),
             singleLine = true
         )
     }
@@ -1724,7 +1636,7 @@ private fun LazyListScope.customFoodEntryItems(
                 label = { Text("Protein (g)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 singleLine = true
             )
             OutlinedTextField(
@@ -1733,7 +1645,7 @@ private fun LazyListScope.customFoodEntryItems(
                 label = { Text("Kolhydrater (g)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 singleLine = true
             )
             OutlinedTextField(
@@ -1742,7 +1654,7 @@ private fun LazyListScope.customFoodEntryItems(
                 label = { Text("Fett (g)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 singleLine = true
             )
         }
@@ -1751,7 +1663,15 @@ private fun LazyListScope.customFoodEntryItems(
     item(key = "custom_food_save_button") {
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
+        ZevraPrimaryButton(
+            text = "Spara i matdagboken",
+            loadingText = "Sparar...",
+            isLoading = isSaving,
+            enabled = customName.isNotBlank() && customKcal.isNotBlank() && !isSaving,
+            icon = Icons.Default.Check,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("custom_food_save_button"),
             onClick = {
                 if (customName.isNotBlank() && !isSaving) {
                     val kcal = customKcal.replace(',', '.').toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: customKcal.toIntOrNull() ?: 0
@@ -1783,32 +1703,8 @@ private fun LazyListScope.customFoodEntryItems(
                     )
                     onSaveMeal(meal)
                 }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("custom_food_save_button"),
-            shape = RoundedCornerShape(26.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = EmeraldPrimary,
-                contentColor = Color.Black
-            ),
-            enabled = customName.isNotBlank() && customKcal.isNotBlank() && !isSaving
-        ) {
-            if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.5.dp,
-                    color = Color.Black
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sparar...", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            } else {
-                Icon(Icons.Default.Check, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Spara i matdagboken", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
-        }
+        )
     }
 }
 
@@ -1841,15 +1737,16 @@ private fun LazyListScope.favoritesAndRecentItems(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Star,
-                contentDescription = null,
-                tint = Color(0xFFF59E0B),
-                modifier = Modifier.size(18.dp)
+            ZevraIconBadge(
+                icon = Icons.Filled.Star,
+                tint = ZevraTheme.colors.carbs,
+                containerColor = ZevraTheme.colors.carbs.copy(alpha = 0.14f),
+                size = 32.dp,
+                iconSize = 16.dp
             )
             Text(
                 text = "Dina favoriter (${favoriteFoods.size})",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1857,14 +1754,13 @@ private fun LazyListScope.favoritesAndRecentItems(
 
     if (favoriteFoods.isEmpty()) {
         item(key = "fav_empty") {
-            Card(
+            ZevraSubtleSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                color = ZevraTheme.colors.surfaceSubtle
             ) {
                 Text(
                     text = "Tryck på stjärnan på ett livsmedel eller en vanlig måltid för att spara dina vardagsfavoriter här för 1-trycksloggning.",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(14.dp)
                 )
@@ -1873,19 +1769,14 @@ private fun LazyListScope.favoritesAndRecentItems(
     } else {
         items(favoriteFoods, key = { "fav_${it.id}" }) { food ->
             val stdIng = remember(food) { food.toIngredient(food.standardPortionGrams.coerceAtLeast(1)) }
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onConfigureFood(food) }
-                    .testTag("favorite_food_card_${food.id}"),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.35f))
+            val zevraColors = ZevraTheme.colors
+            ZevraCard(
+                modifier = Modifier.testTag("favorite_food_card_${food.id}"),
+                contentPadding = 12.dp,
+                onClick = { onConfigureFood(food) }
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -1895,20 +1786,20 @@ private fun LazyListScope.favoritesAndRecentItems(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = "Ta bort favorit",
-                            tint = Color(0xFFF59E0B)
+                            tint = zevraColors.carbs
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = food.displayName,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${food.standardPortionDescription} • ${stdIng.calories} kcal • P ${formatMacroDecimal(stdIng.protein)}g",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1918,10 +1809,10 @@ private fun LazyListScope.favoritesAndRecentItems(
                     Button(
                         onClick = { onQuickLogFood(food) },
                         enabled = !isSaving,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            containerColor = zevraColors.brandPrimary,
+                            contentColor = zevraColors.onBrandPrimary
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
@@ -1930,7 +1821,7 @@ private fun LazyListScope.favoritesAndRecentItems(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Logga", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text("Logga", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1946,15 +1837,14 @@ private fun LazyListScope.favoritesAndRecentItems(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.LocalFireDepartment,
-                contentDescription = null,
-                tint = EmeraldPrimary,
-                modifier = Modifier.size(18.dp)
+            ZevraIconBadge(
+                icon = Icons.Default.LocalFireDepartment,
+                size = 32.dp,
+                iconSize = 16.dp
             )
             Text(
                 text = "Dina vanligaste (Topp ${frequentMeals.size.coerceAtLeast(0)})",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1962,14 +1852,13 @@ private fun LazyListScope.favoritesAndRecentItems(
 
     if (frequentMeals.isEmpty()) {
         item(key = "freq_empty") {
-            Card(
+            ZevraSubtleSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                color = ZevraTheme.colors.surfaceSubtle
             ) {
                 Text(
                     text = "Här visas automatiskt dina 15 vanligaste rätter och livsmedel när du börjat logga måltider.",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(14.dp)
                 )
@@ -2008,15 +1897,14 @@ private fun LazyListScope.favoritesAndRecentItems(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                ZevraIconBadge(
+                    icon = Icons.Default.History,
+                    size = 32.dp,
+                    iconSize = 16.dp
                 )
                 Text(
                     text = "Senast loggade",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -2056,18 +1944,13 @@ private fun FrequentOrRecentMealCard(
     onCardClick: () -> Unit,
     onQuickLog: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCardClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    val zevraColors = ZevraTheme.colors
+    ZevraCard(
+        contentPadding = 10.dp,
+        onClick = onCardClick
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 6.dp, top = 8.dp, bottom = 8.dp, end = 10.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
@@ -2077,7 +1960,7 @@ private fun FrequentOrRecentMealCard(
                 Icon(
                     imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                     contentDescription = if (isFavorite) "Ta bort favorit" else "Spara som favorit",
-                    tint = if (isFavorite) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isFavorite) zevraColors.carbs else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -2086,8 +1969,8 @@ private fun FrequentOrRecentMealCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = title,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -2095,13 +1978,13 @@ private fun FrequentOrRecentMealCard(
                     if (!badgeText.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.16f)
+                            color = zevraColors.surfaceTint
                         ) {
                             Text(
                                 text = badgeText,
-                                fontSize = 10.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = EmeraldDark,
+                                color = zevraColors.accentText,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -2110,7 +1993,7 @@ private fun FrequentOrRecentMealCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2119,20 +2002,13 @@ private fun FrequentOrRecentMealCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            OutlinedButton(
-                onClick = onQuickLog,
+            ZevraSecondaryButton(
+                text = "Logga",
+                icon = Icons.Default.Add,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag(quickLogTag)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(3.dp))
-                Text("Logga", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
-            }
+                modifier = Modifier.testTag(quickLogTag),
+                onClick = onQuickLog
+            )
         }
     }
 }

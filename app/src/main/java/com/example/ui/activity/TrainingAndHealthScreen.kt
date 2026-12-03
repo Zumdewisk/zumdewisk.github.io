@@ -1,9 +1,6 @@
 package com.example.ui.activity
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,11 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -27,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -40,14 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
 import com.example.data.model.WeightLog
 import com.example.data.model.WorkoutLog
@@ -55,7 +44,10 @@ import com.example.data.model.WorkoutType
 import com.example.health.DailyActivityEnergySummary
 import com.example.health.HealthConnectAvailability
 import com.example.health.HealthConnectDailyData
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.AppDatePickerDialog
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.weight.WeightTrackingScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,6 +87,7 @@ fun TrainingAndHealthScreen(
 ) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Träning & Aktivitet, 1 = Vikt & Hälsa
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    val zevraColors = ZevraTheme.colors
 
     if (showDatePickerDialog) {
         val parsedInitial = try {
@@ -102,7 +95,7 @@ fun TrainingAndHealthScreen(
         } catch (_: Exception) {
             java.time.LocalDate.now()
         }
-        com.example.ui.components.AppDatePickerDialog(
+        AppDatePickerDialog(
             initialDate = parsedInitial,
             onDateSelected = { newDate ->
                 onSelectDate(newDate)
@@ -114,6 +107,7 @@ fun TrainingAndHealthScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -126,12 +120,12 @@ fun TrainingAndHealthScreen(
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Träning & Hälsa", fontWeight = FontWeight.Bold)
+                                Text("Träning & Hälsa", style = MaterialTheme.typography.titleLarge)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
                                     imageVector = Icons.Default.Today,
                                     contentDescription = "Välj datum",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = zevraColors.accentText,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -160,13 +154,13 @@ fun TrainingAndHealthScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = zevraColors.accentText
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Synka Health Connect",
-                                    tint = MaterialTheme.colorScheme.primary
+                                    tint = zevraColors.accentText
                                 )
                             }
                         }
@@ -183,41 +177,23 @@ fun TrainingAndHealthScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Segmented Switcher for Training/Health Connect vs Weight/Health
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TrainingSegmentButton(
-                        selected = selectedSection == 0,
-                        label = "Aktivitet & Pass",
+            ZevraSegmentedTabs(
+                tabs = listOf(
+                    ZevraSegmentTab(
+                        title = "Aktivitet & Pass",
                         icon = Icons.Default.FitnessCenter,
-                        onClick = { selectedSection = 0 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("training_subtab_activity")
-                    )
-                    TrainingSegmentButton(
-                        selected = selectedSection == 1,
-                        label = "Vikt & Hälsa",
+                        testTag = "training_subtab_activity"
+                    ),
+                    ZevraSegmentTab(
+                        title = "Vikt & Hälsa",
                         icon = Icons.Default.MonitorWeight,
-                        onClick = { selectedSection = 1 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("training_subtab_weight")
+                        testTag = "training_subtab_weight"
                     )
-                }
-            }
+                ),
+                selectedIndex = selectedSection,
+                onSelect = { selectedSection = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
             Box(
                 modifier = Modifier
@@ -244,6 +220,7 @@ fun TrainingAndHealthScreen(
                         showTopBar = false,
                         onPreviousDay = onPreviousDay,
                         onNextDay = onNextDay,
+                        onOpenDatePicker = { showDatePickerDialog = true },
                         addBurnedCaloriesToGoal = userProfile?.addBurnedCaloriesToGoal ?: true,
                         onToggleAddBurnedCalories = onToggleAddBurnedCalories
                     )
@@ -258,48 +235,6 @@ fun TrainingAndHealthScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun TrainingSegmentButton(
-    selected: Boolean,
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) EmeraldPrimary else Color.Transparent,
-        contentColor = if (selected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

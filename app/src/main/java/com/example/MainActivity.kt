@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.example.data.repository.AiNutritionService
 import com.example.notifications.ReminderNotificationHelper
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.theme.ZevraTheme
 import com.example.update.AppUpdateManager
 
 data class NotificationLaunchEvent(
@@ -339,10 +340,13 @@ fun AppRoot(
                 Button(
                     onClick = onRetryFirebase,
                     modifier = Modifier.testTag("retry_firebase_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black),
-                    shape = RoundedCornerShape(12.dp)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ZevraTheme.colors.brandPrimary,
+                        contentColor = ZevraTheme.colors.onBrandPrimary
+                    ),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Försök igen", fontWeight = FontWeight.Bold)
+                    Text("Försök igen", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -407,19 +411,18 @@ fun AppRoot(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                 )
 
                 Text(
                     text = "Zevra",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
                 CircularProgressIndicator(
                     modifier = Modifier.size(28.dp),
-                    color = EmeraldPrimary,
+                    color = ZevraTheme.colors.brandPrimary,
                     strokeWidth = 2.5.dp
                 )
 

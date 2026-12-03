@@ -87,6 +87,7 @@ import com.example.ui.auth.signOutUser
 import com.example.ui.components.AdMobBannerAd
 import com.example.ui.components.DismissKeyboardOnBackHandler
 import com.example.ui.components.HomeLogSpeedDial
+import com.example.ui.components.ZevraSnackbar
 import com.example.ui.components.dismissSoftwareKeyboard
 import com.example.ui.components.isComposeOrWindowImeVisible
 import com.example.ui.components.isSoftwareKeyboardVisible
@@ -101,6 +102,7 @@ import com.example.ui.stats.StatsScreen
 import com.example.ui.stats.StreakManager
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.triggerConfirmationHaptic
 import com.example.update.AppUpdateManager
 import com.google.firebase.Firebase
@@ -450,12 +452,17 @@ fun AppNavigation(
                 .fillMaxSize()
                 .navigationBarsPadding(),
             contentWindowInsets = WindowInsets.statusBars,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data ->
+                    ZevraSnackbar(snackbarData = data)
+                }
+            },
             bottomBar = {
+                val zevraColors = ZevraTheme.colors
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(zevraColors.surface)
                 ) {
                     val isMainTab = currentScreen in listOf(
                         Screen.Dashboard,
@@ -467,10 +474,10 @@ fun AppNavigation(
                     if (isMainTab) {
                         HorizontalDivider(
                             thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            color = zevraColors.subtleOutline.copy(alpha = 0.45f)
                         )
                         NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = zevraColors.surface,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             tonalElevation = 0.dp,
                             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -503,9 +510,11 @@ fun AppNavigation(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
+                                selectedIconColor = zevraColors.accentText,
+                                selectedTextColor = zevraColors.accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ),
                             modifier = Modifier.testTag("nav_item_home")
                         )
@@ -535,9 +544,11 @@ fun AppNavigation(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
+                                selectedIconColor = zevraColors.accentText,
+                                selectedTextColor = zevraColors.accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ),
                             modifier = Modifier.testTag("nav_item_diary")
                         )
@@ -567,9 +578,11 @@ fun AppNavigation(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
+                                selectedIconColor = zevraColors.accentText,
+                                selectedTextColor = zevraColors.accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ),
                             modifier = Modifier.testTag("nav_item_training")
                         )
@@ -599,9 +612,11 @@ fun AppNavigation(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
+                                selectedIconColor = zevraColors.accentText,
+                                selectedTextColor = zevraColors.accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ),
                             modifier = Modifier.testTag("nav_item_stats")
                         )
@@ -631,9 +646,11 @@ fun AppNavigation(
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = EmeraldPrimary.copy(alpha = 0.18f)
+                                selectedIconColor = zevraColors.accentText,
+                                selectedTextColor = zevraColors.accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ),
                             modifier = Modifier.testTag("nav_item_profile")
                         )

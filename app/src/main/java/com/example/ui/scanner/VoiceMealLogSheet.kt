@@ -16,23 +16,19 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,21 +38,13 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -70,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +68,13 @@ import androidx.core.content.ContextCompat
 import com.example.data.repository.AiMealAnalysisResult
 import com.example.data.repository.AiNutritionService
 import com.example.ui.components.KeyboardAwareModalBottomSheet
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.theme.ZevraTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -96,6 +89,8 @@ fun VoiceMealLogSheet(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val zevraColors = ZevraTheme.colors
+    val zevraRadii = ZevraTheme.radii
 
     var selectedMealType by remember { mutableStateOf(initialMealType) }
     var transcript by remember { mutableStateOf("") }
@@ -266,8 +261,8 @@ fun VoiceMealLogSheet(
             }
         },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        containerColor = zevraColors.surface,
+        shape = RoundedCornerShape(topStart = zevraRadii.sheet, topEnd = zevraRadii.sheet)
     ) {
         Column(
             modifier = Modifier
@@ -285,25 +280,30 @@ fun VoiceMealLogSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ZevraIconBadge(
+                        icon = Icons.Default.AutoAwesome,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        circular = true
+                    )
+                    Column {
                         Text(
                             text = "Röstloggning med AI",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Berätta vad du åt så räknar Gemini ut ingredienser, gram och makron.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "Berätta vad du åt så räknar Gemini ut ingredienser, gram och makron.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Stäng")
@@ -329,33 +329,24 @@ fun VoiceMealLogSheet(
                         onClick = { selectedMealType = key },
                         label = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EmeraldPrimary,
-                            selectedLabelColor = Color.Black
-                        )
+                            selectedContainerColor = zevraColors.brandPrimary,
+                            selectedLabelColor = zevraColors.onBrandPrimary
+                        ),
+                        border = null
                     )
                 }
             }
 
-            // Central animated Microphone Button Card
-            Card(
+            // Central animated Microphone Surface (borderless tonal elevation)
+            ZevraSubtleSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isListening) {
-                        EmeraldPrimary.copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    }
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    if (isListening) EmeraldPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                )
+                radius = zevraRadii.cardHero,
+                color = if (isListening) zevraColors.surfaceTint else zevraColors.surfaceSubtle
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 18.dp, horizontal = 16.dp),
+                        .padding(vertical = 20.dp, horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -364,7 +355,9 @@ fun VoiceMealLogSheet(
                             .size(72.dp)
                             .scale(if (isListening) pulseScale else 1f)
                             .clip(CircleShape)
-                            .background(if (isListening) Color(0xFFEF4444) else EmeraldPrimary)
+                            .background(
+                                if (isListening) MaterialTheme.colorScheme.error else zevraColors.brandPrimary
+                            )
                             .clickable(enabled = !isAnalyzing) {
                                 if (isListening) {
                                     try {
@@ -384,7 +377,7 @@ fun VoiceMealLogSheet(
                         Icon(
                             imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
                             contentDescription = if (isListening) "Stoppa inspelning" else "Starta röstinmatning",
-                            tint = if (isListening) Color.White else Color.Black,
+                            tint = if (isListening) MaterialTheme.colorScheme.onError else zevraColors.onBrandPrimary,
                             modifier = Modifier.size(34.dp)
                         )
                     }
@@ -395,9 +388,9 @@ fun VoiceMealLogSheet(
                         } else {
                             "Tryck på mikrofonen och berätta vad du åt"
                         },
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = if (isListening) EmeraldPrimary else MaterialTheme.colorScheme.onSurface,
+                        color = if (isListening) zevraColors.accentText else MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -417,14 +410,14 @@ fun VoiceMealLogSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("voice_transcript_input"),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(zevraRadii.card)
             )
 
             // Quick tappable Swedish examples
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Snabbexempel:",
-                    fontSize = 11.sp,
+                    text = "Snabbexempel",
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -439,62 +432,63 @@ fun VoiceMealLogSheet(
                         "2 dl havregrynsgröt med 1 dl lättmjölk, 1 banan och en klick jordnötssmör",
                         "150 g grillad kycklingfilé med 2 dl basmatiris, broccoli och 1 msk sweet chili"
                     ).forEach { example ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = !isAnalyzing) {
+                        ZevraSubtleSurface(
+                            radius = zevraRadii.pill,
+                            color = zevraColors.surfaceSubtle,
+                            onClick = {
+                                if (!isAnalyzing) {
                                     transcript = example
                                     statusError = null
                                 }
+                            }
                         ) {
                             Text(
                                 text = example,
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
                 }
             }
 
-            if (statusError != null) {
-                Text(
-                    text = statusError!!,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            ZevraStatusBanner(
+                visible = !statusError.isNullOrBlank(),
+                message = statusError.orEmpty(),
+                type = ZevraBannerType.Error
+            )
 
             // Analyze CTA
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (transcript.isNotBlank() && !isAnalyzing) {
-                    OutlinedButton(
+                    ZevraSecondaryButton(
+                        text = "Rensa",
                         onClick = {
                             transcript = ""
                             statusError = null
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.height(52.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp)
-                    ) {
-                        Text("Rensa")
-                    }
+                        }
+                    )
                 }
 
-                Button(
+                ZevraPrimaryButton(
+                    text = "Tolka & beräkna med AI",
+                    loadingText = "Gemini beräknar...",
+                    isLoading = isAnalyzing,
+                    enabled = transcript.isNotBlank() && !isAnalyzing,
+                    icon = Icons.Default.AutoAwesome,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("voice_analyze_button"),
                     onClick = {
                         if (transcript.isBlank()) {
                             statusError = "Tala in eller skriv vad du åt först."
-                            return@Button
+                            return@ZevraPrimaryButton
                         }
                         if (isListening) {
                             try {
@@ -524,32 +518,8 @@ fun VoiceMealLogSheet(
                                 statusError = e.localizedMessage ?: "Ett fel uppstod vid AI-analys."
                             }
                         }
-                    },
-                    enabled = transcript.isNotBlank() && !isAnalyzing,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
-                        contentColor = Color.Black
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("voice_analyze_button")
-                ) {
-                    if (isAnalyzing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.Black
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Gemini beräknar...", fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Tolka & beräkna med AI", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
-                }
+                )
             }
         }
     }

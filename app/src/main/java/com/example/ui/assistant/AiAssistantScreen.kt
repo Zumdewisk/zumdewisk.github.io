@@ -1,19 +1,16 @@
 package com.example.ui.assistant
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -49,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +53,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.MealItem
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.theme.ZevraTheme
 import kotlinx.coroutines.launch
 
 data class ChatMessage(
@@ -76,6 +74,7 @@ fun AiAssistantScreen(
     onBack: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var inputText by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
 
@@ -129,19 +128,22 @@ fun AiAssistantScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPrimary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
-                        }
+                        ZevraIconBadge(
+                            icon = Icons.Default.AutoAwesome,
+                            tint = zevraColors.onBrandPrimary,
+                            containerColor = zevraColors.brandPrimary,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            circular = true
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("AI-kostcoach", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text("Personlig näringsrådgivare", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("AI-kostcoach", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Personlig näringsrådgivare",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 },
@@ -165,7 +167,7 @@ fun AiAssistantScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = ZevraTheme.spacing.screenHorizontal),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -180,10 +182,14 @@ fun AiAssistantScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = EmeraldPrimary
+                                color = zevraColors.brandPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Kostcoachen tänker...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "Kostcoachen tänker...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -202,21 +208,18 @@ fun AiAssistantScreen(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = ZevraTheme.spacing.screenHorizontal, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(sampleQuestions) { question ->
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { sendMessage(question) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp,
+                        onClick = { sendMessage(question) }
                     ) {
                         Text(
                             text = question,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             color = MaterialTheme.colorScheme.onSurface
@@ -231,13 +234,13 @@ fun AiAssistantScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding(),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
+                color = zevraColors.surface,
+                tonalElevation = if (zevraColors.isDark) 0.dp else 4.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = ZevraTheme.spacing.screenHorizontal, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
@@ -247,7 +250,7 @@ fun AiAssistantScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ai_assistant_input"),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(16.dp),
                         maxLines = 3
                     )
 
@@ -258,14 +261,14 @@ fun AiAssistantScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(if (inputText.isNotBlank()) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant)
+                            .background(if (inputText.isNotBlank()) zevraColors.brandPrimary else zevraColors.surfaceSubtle)
                             .testTag("ai_assistant_send_button"),
                         enabled = inputText.isNotBlank() && !isGenerating
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Skicka fråga",
-                            tint = if (inputText.isNotBlank()) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (inputText.isNotBlank()) zevraColors.onBrandPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -277,21 +280,20 @@ fun AiAssistantScreen(
 @Composable
 private fun ChatMessageBubble(message: ChatMessage) {
     val isUser = message.sender == "user"
+    val zevraColors = ZevraTheme.colors
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
     ) {
         if (!isUser) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(EmeraldPrimary.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            }
+            ZevraIconBadge(
+                icon = Icons.Default.AutoAwesome,
+                tint = zevraColors.accentText,
+                size = 30.dp,
+                iconSize = 16.dp,
+                circular = true
+            )
             Spacer(modifier = Modifier.width(8.dp))
         }
 
@@ -302,14 +304,13 @@ private fun ChatMessageBubble(message: ChatMessage) {
                 bottomStart = if (isUser) 16.dp else 4.dp,
                 bottomEnd = if (isUser) 4.dp else 16.dp
             ),
-            color = if (isUser) EmeraldPrimary else MaterialTheme.colorScheme.surface,
-            border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = if (isUser) zevraColors.brandPrimary else zevraColors.surfaceSubtle,
             modifier = Modifier.widthIn(max = 340.dp)
         ) {
             Text(
                 text = message.text,
-                color = if (isUser) Color.Black else MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
+                color = if (isUser) zevraColors.onBrandPrimary else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
                 lineHeight = 20.sp,
                 modifier = Modifier.padding(14.dp)
             )

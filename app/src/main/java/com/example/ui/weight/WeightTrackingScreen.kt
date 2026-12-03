@@ -1,10 +1,7 @@
 package com.example.ui.weight
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,35 +17,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingFlat
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -59,13 +51,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,16 +72,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
 import com.example.data.model.WeightLog
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.KeyboardAwareModalBottomSheet
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraSegmentTab
+import com.example.ui.components.ZevraSegmentedTabs
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.theme.MacroCarbs
-import com.example.ui.theme.MintAccent
+import com.example.ui.theme.ZevraTheme
+import com.example.ui.util.formatSwedishDateLabel
+import com.example.ui.util.formatWeightKg
 import com.example.ui.util.triggerConfirmationHaptic
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +105,7 @@ fun WeightTrackingScreen(
     onSaveTargetWeight: suspend (Double?) -> Result<Unit> = { Result.success(Unit) }
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedTimeframeIndex by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar, 2 = 90 dagar, 3 = Alla
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
@@ -125,7 +125,6 @@ fun WeightTrackingScreen(
     var isSavingTargetWeight by remember { mutableStateOf(false) }
     var deletingLogId by remember { mutableStateOf<String?>(null) }
 
-    // Filter logs according to selected timeframe
     val filteredLogs = remember(weightLogs, selectedTimeframeIndex) {
         val sorted = weightLogs.sortedBy { it.date }
         when (selectedTimeframeIndex) {
@@ -145,7 +144,6 @@ fun WeightTrackingScreen(
         }
     }
 
-    // Weight calculations
     val latestLog = weightLogs.maxByOrNull { it.date }
     val currentWeight = latestLog?.weightKg ?: userProfile?.weightKg ?: 75.0
     val firstLogInTimeframe = filteredLogs.firstOrNull()
@@ -153,7 +151,6 @@ fun WeightTrackingScreen(
         currentWeight - firstLogInTimeframe.weightKg
     } else 0.0
 
-    // Height & BMI
     val heightCm = userProfile?.heightCm ?: 178
     val bmi = if (heightCm > 0) {
         val hM = heightCm / 100.0
@@ -179,6 +176,7 @@ fun WeightTrackingScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (showTopBar) {
                 TopAppBar(
@@ -187,15 +185,15 @@ fun WeightTrackingScreen(
                             Icon(
                                 imageVector = Icons.Default.MonitorWeight,
                                 contentDescription = null,
-                                tint = EmeraldPrimary,
+                                tint = zevraColors.accentText,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Viktspårning och framsteg", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Text("Viktspårning och framsteg", style = MaterialTheme.typography.titleLarge)
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("weight_back_button")) {
+                        IconButton(onClick = onBack, modifier = Modifier.size(48.dp).testTag("weight_back_button")) {
                             Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Tillbaka")
                         }
                     },
@@ -206,15 +204,18 @@ fun WeightTrackingScreen(
         floatingActionButton = {
             Button(
                 onClick = { showAddDialog = true },
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = zevraColors.brandPrimary,
+                    contentColor = zevraColors.onBrandPrimary
+                ),
                 modifier = Modifier
                     .height(52.dp)
                     .testTag("log_weight_fab")
             ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Logga vikt", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Logga vikt", style = MaterialTheme.typography.labelLarge)
             }
         }
     ) { innerPadding ->
@@ -231,212 +232,173 @@ fun WeightTrackingScreen(
 
             // Summary Card (Current weight, BMI, Trend)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                ZevraCard(
+                    hero = true,
+                    modifier = Modifier.zevraRegistrationPulse(weightLogs.size)
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column {
+                            Text(
+                                text = "Aktuell vikt",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
-                                    text = "Aktuell vikt",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    Text(
-                                        text = com.example.ui.util.formatWeightKg(currentWeight),
-                                        fontSize = 38.sp,
+                                    text = formatWeightKg(currentWeight),
+                                    style = MaterialTheme.typography.displayMedium.copy(
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = " kg",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    )
-                                }
-                                if (latestLog != null) {
-                                    Text(
-                                        text = "Senast loggad: ${com.example.ui.util.formatSwedishDateLabel(latestLog.date)}",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = " kg",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
                             }
-
-                            // Trend badge
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = when {
-                                    weightChange < -0.1 -> Color(0xFF10B981).copy(alpha = 0.15f)
-                                    weightChange > 0.1 -> Color(0xFFF59E0B).copy(alpha = 0.15f)
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val trendIcon = when {
-                                        weightChange < -0.1 -> Icons.AutoMirrored.Filled.TrendingDown
-                                        weightChange > 0.1 -> Icons.AutoMirrored.Filled.TrendingUp
-                                        else -> Icons.AutoMirrored.Filled.TrendingFlat
-                                    }
-                                    val trendColor = when {
-                                        weightChange < -0.1 -> MaterialTheme.colorScheme.primary
-                                        weightChange > 0.1 -> Color(0xFFD97706)
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                    Icon(
-                                        imageVector = trendIcon,
-                                        contentDescription = null,
-                                        tint = trendColor,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (weightChange == 0.0) "0,0 kg" else String.format(Locale.forLanguageTag("sv-SE"), "%+.1f kg", weightChange),
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = trendColor
-                                    )
-                                }
+                            if (latestLog != null) {
+                                Text(
+                                    text = "Senast loggad: ${formatSwedishDateLabel(latestLog.date)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = zevraColors.accentText
+                                )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        // Secondary Stats Row (BMI, Goal, Height)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Trend badge
+                        val trendBg = when {
+                            weightChange < -0.1 -> zevraColors.successContainer
+                            weightChange > 0.1 -> zevraColors.warningContainer
+                            else -> zevraColors.surfaceSubtle
+                        }
+                        val trendIcon = when {
+                            weightChange < -0.1 -> Icons.AutoMirrored.Filled.TrendingDown
+                            weightChange > 0.1 -> Icons.AutoMirrored.Filled.TrendingUp
+                            else -> Icons.AutoMirrored.Filled.TrendingFlat
+                        }
+                        val trendColor = when {
+                            weightChange < -0.1 -> zevraColors.accentText
+                            weightChange > 0.1 -> zevraColors.warningAccent
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = trendBg
                         ) {
-                            WeightStatPill(
-                                label = "BMI",
-                                value = String.format(Locale.forLanguageTag("sv-SE"), "%.1f", bmi),
-                                subtext = bmiCategory,
-                                valueColor = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            WeightStatPill(
-                                label = "Längd",
-                                value = "$heightCm cm",
-                                subtext = "Referens",
-                                valueColor = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            WeightStatPill(
-                                label = "Målvikt",
-                                value = if (savedTargetWeight != null) {
-                                    "${com.example.ui.util.formatWeightKg(savedTargetWeight)} kg"
-                                } else {
-                                    "Ej satt"
-                                },
-                                subtext = when {
-                                    isMinor -> "Hälsa & tillväxt"
-                                    userProfile?.goalType == "lose_weight" -> "Gå ner"
-                                    userProfile?.goalType == "gain_weight" -> "Gå upp"
-                                    userProfile?.goalType == "build_muscle" -> "Muskler"
-                                    else -> "Behålla"
-                                },
-                                valueColor = if (savedTargetWeight != null) MacroCarbs else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = trendIcon,
+                                    contentDescription = null,
+                                    tint = trendColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (weightChange == 0.0) "0,0 kg" else String.format(Locale.forLanguageTag("sv-SE"), "%+.1f kg", weightChange),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = trendColor
+                                )
+                            }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        WeightStatPill(
+                            label = "BMI",
+                            value = String.format(Locale.forLanguageTag("sv-SE"), "%.1f", bmi),
+                            subtext = bmiCategory,
+                            valueColor = zevraColors.accentText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        WeightStatPill(
+                            label = "Längd",
+                            value = "$heightCm cm",
+                            subtext = "Referens",
+                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        WeightStatPill(
+                            label = "Målvikt",
+                            value = if (savedTargetWeight != null) {
+                                "${formatWeightKg(savedTargetWeight)} kg"
+                            } else {
+                                "Ej satt"
+                            },
+                            subtext = when {
+                                isMinor -> "Hälsa & tillväxt"
+                                userProfile?.goalType == "lose_weight" -> "Gå ner"
+                                userProfile?.goalType == "gain_weight" -> "Gå upp"
+                                userProfile?.goalType == "build_muscle" -> "Muskler"
+                                else -> "Behålla"
+                            },
+                            valueColor = if (savedTargetWeight != null) MacroCarbs else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
 
             // Target Weight & Trend Forecast Card
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("weight_goal_projection_card"),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.35f))
+                ZevraCard(
+                    hero = true,
+                    modifier = Modifier.testTag("weight_goal_projection_card")
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MacroCarbs.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Flag,
-                                        contentDescription = null,
-                                        tint = MacroCarbs,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Målvikt & prognos",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = "Visar mållinje i grafen & beräknat måldatum",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (savedTargetWeight != null) {
-                                TextButton(
-                                    onClick = {
-                                        if (isSavingTargetWeight) return@TextButton
-                                        isSavingTargetWeight = true
-                                        targetWeightError = null
-                                        coroutineScope.launch {
-                                            val res = onSaveTargetWeight(null)
-                                            isSavingTargetWeight = false
-                                            if (res.isSuccess) {
-                                                targetWeightInput = ""
-                                                triggerConfirmationHaptic(view)
-                                            } else {
-                                                targetWeightError = res.exceptionOrNull()?.localizedMessage
-                                                    ?: "Kunde inte rensa målvikt. Försök igen."
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ZevraSectionHeader(
+                            title = "Målvikt & prognos",
+                            subtitle = "Visar mållinje i grafen & beräknat måldatum",
+                            leadingIcon = Icons.Default.Flag,
+                            leadingTint = MacroCarbs,
+                            trailing = if (savedTargetWeight != null) {
+                                {
+                                    TextButton(
+                                        onClick = {
+                                            if (isSavingTargetWeight) return@TextButton
+                                            isSavingTargetWeight = true
+                                            targetWeightError = null
+                                            coroutineScope.launch {
+                                                val res = onSaveTargetWeight(null)
+                                                isSavingTargetWeight = false
+                                                if (res.isSuccess) {
+                                                    targetWeightInput = ""
+                                                    triggerConfirmationHaptic(view)
+                                                } else {
+                                                    targetWeightError = res.exceptionOrNull()?.localizedMessage
+                                                        ?: "Kunde inte rensa målvikt. Försök igen."
+                                                }
                                             }
-                                        }
-                                    },
-                                    enabled = !isSavingTargetWeight,
-                                    modifier = Modifier.testTag("clear_target_weight_button")
-                                ) {
-                                    Text("Rensa", fontSize = 12.sp)
+                                        },
+                                        enabled = !isSavingTargetWeight,
+                                        modifier = Modifier.testTag("clear_target_weight_button")
+                                    ) {
+                                        Text("Rensa", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
-                            }
-                        }
+                            } else null
+                        )
 
                         if (isMinor) {
                             Text(
                                 text = "För dig under 18 år rekommenderas fokus på sunda vanor och naturlig tillväxt snarare än viktminskning.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.bodySmall,
+                                color = zevraColors.accentText
                             )
                         }
 
@@ -492,8 +454,8 @@ fun WeightTrackingScreen(
                                 enabled = !isSavingTargetWeight,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = EmeraldPrimary,
-                                    contentColor = Color.Black
+                                    containerColor = zevraColors.brandPrimary,
+                                    contentColor = zevraColors.onBrandPrimary
                                 ),
                                 modifier = Modifier
                                     .height(54.dp)
@@ -503,59 +465,47 @@ fun WeightTrackingScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = Color.Black
+                                        color = zevraColors.onBrandPrimary
                                     )
                                 } else {
-                                    Text("Spara", fontWeight = FontWeight.Bold)
+                                    Text("Spara", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
 
-                        targetWeightError?.let { err ->
-                            Text(
-                                text = err,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        ZevraStatusBanner(
+                            visible = !targetWeightError.isNullOrBlank(),
+                            message = targetWeightError ?: "",
+                            type = ZevraBannerType.Error
+                        )
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
+                        ZevraSubtleSurface(
                             color = if (projection.isGoalReached || projection.isMovingTowardTarget) {
-                                EmeraldPrimary.copy(alpha = 0.11f)
+                                zevraColors.surfaceTint
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                zevraColors.surfaceSubtle
                             },
-                            border = BorderStroke(
-                                1.dp,
-                                if (projection.isGoalReached || projection.isMovingTowardTarget) {
-                                    EmeraldPrimary.copy(alpha = 0.30f)
-                                } else {
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                }
-                            ),
+                            radius = 16.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("weight_projection_summary")
                         ) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = projection.headline,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = if (projection.isGoalReached || projection.isMovingTowardTarget) {
-                                        MaterialTheme.colorScheme.primary
+                                        zevraColors.accentText
                                     } else {
                                         MaterialTheme.colorScheme.onSurface
                                     }
                                 )
                                 Text(
                                     text = projection.detail,
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -566,128 +516,113 @@ fun WeightTrackingScreen(
 
             // Timeframe Selector Tabs
             item {
-                TabRow(
-                    selectedTabIndex = selectedTimeframeIndex,
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(vertical = 2.dp)
-                ) {
-                    val tabs = listOf("7 dagar", "30 dagar", "90 dagar", "Alla")
-                    tabs.forEachIndexed { index, label ->
-                        Tab(
-                            selected = selectedTimeframeIndex == index,
-                            onClick = {
-                                selectedTimeframeIndex = index
-                                selectedPointIndex = null
-                            },
-                            text = { Text(label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
-                            modifier = Modifier.testTag("timeframe_tab_$index")
-                        )
+                ZevraSegmentedTabs(
+                    tabs = listOf(
+                        ZevraSegmentTab("7 d", testTag = "timeframe_tab_0"),
+                        ZevraSegmentTab("30 d", testTag = "timeframe_tab_1"),
+                        ZevraSegmentTab("90 d", testTag = "timeframe_tab_2"),
+                        ZevraSegmentTab("Alla", testTag = "timeframe_tab_3")
+                    ),
+                    selectedIndex = selectedTimeframeIndex,
+                    onSelect = { idx ->
+                        selectedTimeframeIndex = idx
+                        selectedPointIndex = null
                     }
-                }
+                )
             }
 
             // Interactive Line Chart Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ShowChart,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Viktutveckling över tid",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                ZevraCard(hero = true) {
+                    ZevraSectionHeader(
+                        title = "Viktutveckling över tid",
+                        leadingIcon = Icons.AutoMirrored.Filled.ShowChart,
+                        leadingTint = zevraColors.accentText,
+                        trailing = {
                             Text(
                                 text = "${filteredLogs.size} loggar",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                        if (filteredLogs.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = Icons.Default.MonitorWeight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                        modifier = Modifier.size(40.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "Inga viktloggar för denna period ännu.",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "Tryck på \"Logga vikt\" nedan för att börja följa din kurva.",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                    if (filteredLogs.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                ZevraIconBadge(
+                                    icon = Icons.Default.MonitorWeight,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    containerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+                                    size = 48.dp,
+                                    iconSize = 24.dp,
+                                    circular = true
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "Inga viktloggar för denna period ännu.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Tryck på \"Logga vikt\" nedan för att börja följa din kurva.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = zevraColors.accentText
+                                )
                             }
-                        } else {
-                            WeightProgressLineChart(
-                                logs = filteredLogs,
-                                targetWeightKg = savedTargetWeight,
-                                selectedPointIndex = selectedPointIndex,
-                                onPointSelected = { selectedPointIndex = it }
-                            )
+                        }
+                    } else {
+                        WeightProgressLineChart(
+                            logs = filteredLogs,
+                            targetWeightKg = savedTargetWeight,
+                            selectedPointIndex = selectedPointIndex,
+                            onPointSelected = { selectedPointIndex = it }
+                        )
 
-                            selectedPointIndex?.let { idx ->
-                                if (idx in filteredLogs.indices) {
-                                    val log = filteredLogs[idx]
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = EmeraldPrimary.copy(alpha = 0.12f),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.3f)),
-                                        modifier = Modifier.fillMaxWidth()
+                        selectedPointIndex?.let { idx ->
+                            if (idx in filteredLogs.indices) {
+                                val log = filteredLogs[idx]
+                                Spacer(modifier = Modifier.height(12.dp))
+                                ZevraSubtleSurface(
+                                    color = zevraColors.surfaceTint,
+                                    radius = 16.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column {
-                                                Text(text = com.example.ui.util.formatSwedishDateLabel(log.date), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                if (log.note.isNotBlank()) {
-                                                    Text(text = "Anteckning: ${log.note}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
+                                        Column {
                                             Text(
-                                                text = "${com.example.ui.util.formatWeightKg(log.weightKg)} kg",
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 17.sp,
-                                                color = MaterialTheme.colorScheme.primary
+                                                text = formatSwedishDateLabel(log.date),
+                                                style = MaterialTheme.typography.titleSmall
                                             )
+                                            if (log.note.isNotBlank()) {
+                                                Text(
+                                                    text = "Anteckning: ${log.note}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
+                                        Text(
+                                            text = "${formatWeightKg(log.weightKg)} kg",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = zevraColors.accentText
+                                        )
                                     }
                                 }
                             }
@@ -698,33 +633,32 @@ fun WeightTrackingScreen(
 
             // History Header
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Logghistorik",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${weightLogs.size} registreringar",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                ZevraSectionHeader(
+                    title = "Logghistorik",
+                    trailing = {
+                        Text(
+                            text = "${weightLogs.size} registreringar",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                )
             }
 
-            // History List
             if (weightLogs.isEmpty()) {
                 item {
-                    Text(
-                        text = "Ingen historik finns än. Logga din första vikt för att komma igång!",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Ingen historik finns än. Logga din första vikt för att komma igång!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 }
             } else {
                 items(weightLogs.sortedByDescending { it.date }, key = { it.logId.ifBlank { it.id } }) { log ->
@@ -746,12 +680,11 @@ fun WeightTrackingScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(80.dp)) // padding for FAB
+                Spacer(modifier = Modifier.height(80.dp))
             }
         }
     }
 
-    // Modal Sheet for Logging Weight
     if (showAddDialog) {
         AddWeightBottomSheet(
             initialWeight = currentWeight,
@@ -778,6 +711,12 @@ private fun WeightProgressLineChart(
     val points = remember(logs) { logs.sortedBy { it.date } }
     if (points.isEmpty()) return
 
+    val zevraColors = ZevraTheme.colors
+    val gridColor = zevraColors.subtleOutline
+    val dotCenterColor = zevraColors.surface
+    val primaryBrand = zevraColors.brandPrimary
+    val darkBrand = zevraColors.brandDark
+
     val weights = remember(points) { points.map { it.weightKg } }
     val allReferenceWeights = remember(weights, targetWeightKg) {
         if (targetWeightKg != null) weights + targetWeightKg else weights
@@ -793,8 +732,8 @@ private fun WeightProgressLineChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Max ${com.example.ui.util.formatWeightKg(weights.maxOrNull() ?: 0.0)} kg",
-                fontSize = 11.sp,
+                text = "Max ${formatWeightKg(weights.maxOrNull() ?: 0.0)} kg",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (targetWeightKg != null) {
@@ -803,8 +742,8 @@ private fun WeightProgressLineChart(
                     color = MacroCarbs.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "Mållinje: ${com.example.ui.util.formatWeightKg(targetWeightKg)} kg",
-                        fontSize = 11.sp,
+                        text = "Mållinje: ${formatWeightKg(targetWeightKg)} kg",
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MacroCarbs,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -812,8 +751,8 @@ private fun WeightProgressLineChart(
                 }
             }
             Text(
-                text = "Min ${com.example.ui.util.formatWeightKg(weights.minOrNull() ?: 0.0)} kg",
-                fontSize = 11.sp,
+                text = "Min ${formatWeightKg(weights.minOrNull() ?: 0.0)} kg",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -844,7 +783,7 @@ private fun WeightProgressLineChart(
                 for (i in 0..gridLinesCount) {
                     val y = topPadding + (usableHeight / gridLinesCount) * i
                     drawLine(
-                        color = Color.LightGray.copy(alpha = 0.25f),
+                        color = gridColor,
                         start = Offset(0f, y),
                         end = Offset(w, y),
                         strokeWidth = 1.dp.toPx(),
@@ -852,7 +791,6 @@ private fun WeightProgressLineChart(
                     )
                 }
 
-                // Draw dashed Goal Line if targetWeightKg is configured
                 if (targetWeightKg != null) {
                     val goalNormY = ((targetWeightKg - minWeight) / weightRange).toFloat().coerceIn(0f, 1f)
                     val goalY = topPadding + usableHeight - (goalNormY * usableHeight)
@@ -871,12 +809,12 @@ private fun WeightProgressLineChart(
                     val x = w / 2
 
                     drawCircle(
-                        color = EmeraldPrimary,
+                        color = primaryBrand,
                         radius = 8.dp.toPx(),
                         center = Offset(x, y)
                     )
                     drawCircle(
-                        color = Color.White,
+                        color = dotCenterColor,
                         radius = 4.dp.toPx(),
                         center = Offset(x, y)
                     )
@@ -912,8 +850,8 @@ private fun WeightProgressLineChart(
                     path = fillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            EmeraldPrimary.copy(alpha = 0.35f),
-                            EmeraldPrimary.copy(alpha = 0.05f),
+                            primaryBrand.copy(alpha = 0.35f),
+                            primaryBrand.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         startY = topPadding,
@@ -923,7 +861,7 @@ private fun WeightProgressLineChart(
 
                 drawPath(
                     path = strokePath,
-                    color = EmeraldPrimary,
+                    color = primaryBrand,
                     style = Stroke(
                         width = 3.dp.toPx(),
                         cap = StrokeCap.Round,
@@ -937,12 +875,12 @@ private fun WeightProgressLineChart(
                     val outerRadius = if (isSelected) 10.dp.toPx() else 6.dp.toPx()
 
                     drawCircle(
-                        color = if (isSelected) EmeraldDark else EmeraldPrimary.copy(alpha = 0.3f),
+                        color = if (isSelected) darkBrand else primaryBrand.copy(alpha = 0.3f),
                         radius = outerRadius,
                         center = pt
                     )
                     drawCircle(
-                        color = if (isSelected) EmeraldPrimary else Color.White,
+                        color = if (isSelected) primaryBrand else dotCenterColor,
                         radius = radius,
                         center = pt
                     )
@@ -960,11 +898,11 @@ private fun WeightProgressLineChart(
             val middleDate = points[points.size / 2].date.takeLast(5)
             val lastDate = points.last().date.takeLast(5)
 
-            Text(text = firstDate, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = firstDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (points.size > 2) {
-                Text(text = middleDate, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = middleDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(text = lastDate, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = lastDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -977,16 +915,35 @@ private fun WeightStatPill(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    ZevraSubtleSurface(
+        modifier = modifier,
+        color = ZevraTheme.colors.surfaceSubtle,
+        radius = 16.dp
     ) {
-        Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = valueColor)
-        Text(text = subtext, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = valueColor
+            )
+            Text(
+                text = subtext,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -996,43 +953,35 @@ private fun WeightHistoryItem(
     isDeleting: Boolean,
     onDelete: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-    ) {
+    val zevraColors = ZevraTheme.colors
+    ZevraCard(hero = false, contentPadding = 12.dp) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(EmeraldPrimary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FitnessCenter,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                ZevraIconBadge(
+                    icon = Icons.Default.FitnessCenter,
+                    tint = zevraColors.accentText,
+                    containerColor = zevraColors.brandPrimary.copy(alpha = 0.14f),
+                    size = 40.dp,
+                    iconSize = 18.dp,
+                    circular = true
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column {
-                    Text(text = com.example.ui.util.formatSwedishDateLabel(log.date), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        text = formatSwedishDateLabel(log.date),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     if (log.note.isNotBlank()) {
                         Text(
                             text = log.note,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1041,10 +990,12 @@ private fun WeightHistoryItem(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "${com.example.ui.util.formatWeightKg(log.weightKg)} kg",
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "${formatWeightKg(log.weightKg)} kg",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = zevraColors.accentText
                 )
                 IconButton(onClick = onDelete, enabled = !isDeleting, modifier = Modifier.size(48.dp)) {
                     if (isDeleting) {
@@ -1053,7 +1004,7 @@ private fun WeightHistoryItem(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Radera logg",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1073,16 +1024,17 @@ private fun AddWeightBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var weightInput by remember { mutableStateOf(String.format(Locale.US, "%.1f", initialWeight)) }
     var dateInput by remember { mutableStateOf(initialDate) }
     var noteInput by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
-    com.example.ui.components.KeyboardAwareModalBottomSheet(
+    KeyboardAwareModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = zevraColors.surface
     ) {
         Column(
             modifier = Modifier
@@ -1098,24 +1050,22 @@ private fun AddWeightBottomSheet(
             ) {
                 Text(
                     text = "Logga dagens vikt",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleLarge
                 )
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = EmeraldPrimary.copy(alpha = 0.15f)
+                    color = zevraColors.brandPrimary.copy(alpha = 0.16f)
                 ) {
                     Text(
                         text = "kg",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = EmeraldDark,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        fontSize = 12.sp
+                        color = zevraColors.accentText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            // Weight numeric input
             OutlinedTextField(
                 value = weightInput,
                 onValueChange = {
@@ -1125,12 +1075,12 @@ private fun AddWeightBottomSheet(
                 label = { Text("Vikt (i kg, t.ex. 74.5)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("weight_input_field")
             )
 
-            // Date input (default to today)
             OutlinedTextField(
                 value = dateInput,
                 onValueChange = {
@@ -1139,44 +1089,41 @@ private fun AddWeightBottomSheet(
                 },
                 label = { Text("Datum (YYYY-MM-DD)") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("weight_date_field")
             )
 
-            // Optional Note
             OutlinedTextField(
                 value = noteInput,
                 onValueChange = { noteInput = it },
                 label = { Text("Anteckning (valfritt, t.ex. Morgonvikt fastande)") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("weight_note_field")
             )
 
-            errorMessage?.let { err ->
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            ZevraStatusBanner(
+                visible = !errorMessage.isNullOrBlank(),
+                message = errorMessage ?: "",
+                type = ZevraBannerType.Error
+            )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Button(
+            ZevraPrimaryButton(
+                text = "Spara viktmätning",
                 onClick = {
-                    if (isSaving) return@Button
+                    if (isSaving) return@ZevraPrimaryButton
                     val parsed = weightInput.trim().replace(',', '.').toDoubleOrNull()
                     if (parsed == null || parsed < 20.0 || parsed > 350.0) {
                         errorMessage = "Ange en giltig vikt mellan 20 och 350 kg."
-                        return@Button
+                        return@ZevraPrimaryButton
                     }
                     if (!dateInput.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
                         errorMessage = "Ange datum i formatet YYYY-MM-DD."
-                        return@Button
+                        return@ZevraPrimaryButton
                     }
                     isSaving = true
                     errorMessage = null
@@ -1190,27 +1137,11 @@ private fun AddWeightBottomSheet(
                     }
                 },
                 enabled = !isSaving,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = Color.Black),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("save_weight_button")
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.Black
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sparar vikt...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                } else {
-                    Icon(imageVector = Icons.Default.Check, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Spara viktmätning", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-            }
+                isLoading = isSaving,
+                loadingText = "Sparar vikt...",
+                icon = Icons.Default.Check,
+                modifier = Modifier.testTag("save_weight_button")
+            )
         }
     }
 }

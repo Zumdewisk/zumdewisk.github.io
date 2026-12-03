@@ -1,6 +1,5 @@
 package com.example.ui.activity
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,18 +18,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -39,10 +36,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.SportsGymnastics
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -52,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -68,7 +60,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,11 +79,22 @@ import com.example.health.DailyActivityEnergySummary
 import com.example.health.HealthConnectAvailability
 import com.example.health.HealthConnectDailyData
 import com.example.health.HealthConnectWorkoutSummary
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraDateNavigator
+import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraSectionHeader
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
+import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroProtein
 import com.example.ui.theme.MacroWater
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.triggerConfirmationHaptic
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -125,11 +127,13 @@ fun ActivityAndWorkoutScreen(
     showTopBar: Boolean = true,
     onPreviousDay: (() -> Unit)? = null,
     onNextDay: (() -> Unit)? = null,
+    onOpenDatePicker: (() -> Unit)? = null,
     addBurnedCaloriesToGoal: Boolean = true,
     onToggleAddBurnedCalories: suspend (Boolean) -> Result<Unit> = { Result.success(Unit) }
 ) {
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
     var selectedType by remember { mutableStateOf(WorkoutType.STRENGTH) }
     var customTitle by remember { mutableStateOf("") }
     var durationText by remember { mutableStateOf("45") }
@@ -164,15 +168,16 @@ fun ActivityAndWorkoutScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (showTopBar) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Träning & Aktivitet", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("Träning & Aktivitet", style = MaterialTheme.typography.titleLarge)
                             Text(
                                 text = formattedDateDisplay,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -199,13 +204,13 @@ fun ActivityAndWorkoutScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(20.dp),
                                         strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = zevraColors.accentText
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Synka Health Connect",
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = zevraColors.accentText
                                     )
                                 }
                             }
@@ -227,138 +232,84 @@ fun ActivityAndWorkoutScreen(
         ) {
             if (!showTopBar && onPreviousDay != null && onNextDay != null) {
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = onPreviousDay,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("training_prev_day_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Föregående dag")
-                            }
-                            Text(
-                                text = formattedDateDisplay,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            IconButton(
-                                onClick = onNextDay,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("training_next_day_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Nästa dag")
-                            }
-                        }
-                    }
+                    ZevraDateNavigator(
+                        dateLabel = formattedDateDisplay,
+                        onPreviousDay = onPreviousDay,
+                        onNextDay = onNextDay,
+                        onOpenDatePicker = onOpenDatePicker,
+                        prevTestTag = "training_prev_day_button",
+                        nextTestTag = "training_next_day_button",
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             }
 
             // 1. Dynamic Calorie Goal Breakdown Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.38f))
+                ZevraCard(
+                    hero = true,
+                    highlighted = true,
+                    modifier = Modifier.zevraRegistrationPulse(activityEnergySummary.totalBurnedCalories)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ZevraSectionHeader(
+                            title = if (addBurnedCaloriesToGoal) "Dynamiskt kalorimål" else "Fast kalorimål",
+                            subtitle = if (addBurnedCaloriesToGoal) {
+                                "Steg & träning läggs till i dagens mål"
+                            } else {
+                                "Träningskalorier påverkar inte dagsmålet"
+                            },
+                            leadingIcon = Icons.Default.LocalFireDepartment,
+                            leadingTint = zevraColors.accentText
+                        )
+
+                        ZevraSubtleSurface(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            color = zevraColors.surfaceSubtle,
+                            radius = 16.dp
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocalFireDepartment,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = if (addBurnedCaloriesToGoal) "Dynamiskt kalorimål" else "Fast kalorimål",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (addBurnedCaloriesToGoal) {
-                                            "Steg & träning läggs till i dagens mål"
-                                        } else {
-                                            "Träningskalorier påverkar inte dagsmålet"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EnergyBreakdownPill(
+                                    label = "Basmål",
+                                    value = "${activityEnergySummary.baseCalorieGoal}",
+                                    suffix = "kcal",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (addBurnedCaloriesToGoal) "+" else "•",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                EnergyBreakdownPill(
+                                    label = if (addBurnedCaloriesToGoal) "Förbränt" else "Ej tillagt",
+                                    value = if (addBurnedCaloriesToGoal) "+${activityEnergySummary.totalBurnedCalories}" else "${activityEnergySummary.totalBurnedCalories}",
+                                    suffix = "kcal",
+                                    color = if (addBurnedCaloriesToGoal) MacroCarbs else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "=",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                EnergyBreakdownPill(
+                                    label = if (addBurnedCaloriesToGoal) "Nytt mål" else "Dagsmål",
+                                    value = "${activityEnergySummary.adjustedCalorieGoal}",
+                                    suffix = "kcal",
+                                    color = zevraColors.accentText,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            EnergyBreakdownPill(
-                                label = "Basmål",
-                                value = "${activityEnergySummary.baseCalorieGoal}",
-                                suffix = "kcal",
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = if (addBurnedCaloriesToGoal) "+" else "•",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            EnergyBreakdownPill(
-                                label = if (addBurnedCaloriesToGoal) "Förbränt" else "Ej tillagt",
-                                value = if (addBurnedCaloriesToGoal) "+${activityEnergySummary.totalBurnedCalories}" else "${activityEnergySummary.totalBurnedCalories}",
-                                suffix = "kcal",
-                                color = if (addBurnedCaloriesToGoal) MacroCarbs else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text("=", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            EnergyBreakdownPill(
-                                label = if (addBurnedCaloriesToGoal) "Nytt mål" else "Dagsmål",
-                                value = "${activityEnergySummary.adjustedCalorieGoal}",
-                                suffix = "kcal",
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        HorizontalDivider(color = zevraColors.subtleOutline)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -368,8 +319,7 @@ fun ActivityAndWorkoutScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Ät upp förbrända träningskalorier",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -378,7 +328,7 @@ fun ActivityAndWorkoutScreen(
                                     } else {
                                         "Av: håll ett fast kalorimål (bra vid deff)"
                                     },
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -399,8 +349,8 @@ fun ActivityAndWorkoutScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.Black,
-                                    checkedTrackColor = EmeraldPrimary
+                                    checkedThumbColor = zevraColors.onBrandPrimary,
+                                    checkedTrackColor = zevraColors.brandPrimary
                                 ),
                                 modifier = Modifier.testTag("eat_burned_calories_switch")
                             )
@@ -411,85 +361,49 @@ fun ActivityAndWorkoutScreen(
 
             // 2. Google Health Connect Status & Live Metrics Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MacroWater.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.HealthAndSafety,
-                                        contentDescription = null,
-                                        tint = MacroWater,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        text = "Google Health Connect",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = when {
-                                            healthConnectAvailability == HealthConnectAvailability.NOT_SUPPORTED ->
-                                                "Ej tillgänglig på enheten"
-                                            healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED ->
-                                                "Uppdatering / installation krävs"
-                                            hasHealthConnectReadPermission ->
-                                                "Ansluten • Steg, kalorier & pass"
-                                            else -> "Tillstånd krävs för automatisk synk"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            if (healthConnectAvailability == HealthConnectAvailability.AVAILABLE && hasHealthConnectReadPermission) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = EmeraldPrimary.copy(alpha = 0.16f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                ZevraCard(hero = true) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ZevraSectionHeader(
+                            title = "Google Health Connect",
+                            subtitle = when {
+                                healthConnectAvailability == HealthConnectAvailability.NOT_SUPPORTED ->
+                                    "Ej tillgänglig på enheten"
+                                healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED ->
+                                    "Uppdatering / installation krävs"
+                                hasHealthConnectReadPermission ->
+                                    "Ansluten • Steg, kalorier & pass"
+                                else -> "Tillstånd krävs för automatisk synk"
+                            },
+                            leadingIcon = Icons.Default.HealthAndSafety,
+                            leadingTint = MacroWater,
+                            trailing = if (healthConnectAvailability == HealthConnectAvailability.AVAILABLE && hasHealthConnectReadPermission) {
+                                {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = zevraColors.brandPrimary.copy(alpha = 0.16f)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "Aktiv",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = zevraColors.accentText,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Aktiv",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = zevraColors.accentText
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        }
+                            } else null
+                        )
 
                         when {
                             healthConnectAvailability == HealthConnectAvailability.AVAILABLE && hasHealthConnectReadPermission -> {
@@ -502,11 +416,10 @@ fun ActivityAndWorkoutScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Surface(
+                                    ZevraSubtleSurface(
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.25f))
+                                        color = MacroWater.copy(alpha = if (zevraColors.isDark) 0.14f else 0.10f),
+                                        radius = 16.dp
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(12.dp),
@@ -522,23 +435,26 @@ fun ActivityAndWorkoutScreen(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = "Steg idag",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Text(
                                                 text = numberFormat.format(steps),
-                                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                                                fontWeight = FontWeight.ExtraBold
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             LinearProgressIndicator(
                                                 progress = { stepProgress },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(6.dp),
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(3.dp)),
                                                 color = MacroWater,
-                                                trackColor = MacroWater.copy(alpha = 0.16f),
+                                                trackColor = MacroWater.copy(alpha = 0.18f),
                                                 strokeCap = StrokeCap.Round
                                             )
                                             Text(
@@ -547,17 +463,16 @@ fun ActivityAndWorkoutScreen(
                                                 } else {
                                                     "Mål: 10 000 steg"
                                                 },
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
 
-                                    Surface(
+                                    ZevraSubtleSurface(
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        border = BorderStroke(1.dp, MacroCarbs.copy(alpha = 0.28f))
+                                        color = MacroCarbs.copy(alpha = if (zevraColors.isDark) 0.14f else 0.10f),
+                                        radius = 16.dp
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(12.dp),
@@ -573,42 +488,38 @@ fun ActivityAndWorkoutScreen(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = "Aktiva kcal (HC)",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Text(
                                                 text = "$hcActive kcal",
-                                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                                                fontWeight = FontWeight.ExtraBold
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = "${externalHcWorkouts.size} importerade pass",
-                                                fontSize = 11.sp,
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
                                 }
 
-                                if (healthConnectData?.errorMessage != null) {
-                                    Text(
-                                        text = healthConnectData.errorMessage,
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                                ZevraStatusBanner(
+                                    visible = !healthConnectData?.errorMessage.isNullOrBlank(),
+                                    message = healthConnectData?.errorMessage ?: "",
+                                    type = ZevraBannerType.Error
+                                )
 
-                                OutlinedButton(
+                                ZevraSecondaryButton(
+                                    text = "Hantera Health Connect-behörigheter",
                                     onClick = onOpenHealthConnectSettings,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text("Hantera Health Connect-behörigheter", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
 
                             healthConnectAvailability == HealthConnectAvailability.AVAILABLE -> {
@@ -617,22 +528,12 @@ fun ActivityAndWorkoutScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Button(
+                                ZevraPrimaryButton(
+                                    text = "Anslut Health Connect",
                                     onClick = onRequestHealthConnectPermissions,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("grant_health_connect_button"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = EmeraldPrimary,
-                                        contentColor = Color.Black
-                                    )
-                                ) {
-                                    Icon(Icons.Default.HealthAndSafety, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Anslut Health Connect", fontWeight = FontWeight.Bold)
-                                }
+                                    icon = Icons.Default.HealthAndSafety,
+                                    modifier = Modifier.testTag("grant_health_connect_button")
+                                )
                             }
 
                             healthConnectAvailability == HealthConnectAvailability.UPDATE_REQUIRED -> {
@@ -641,15 +542,11 @@ fun ActivityAndWorkoutScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
+                                ZevraSecondaryButton(
+                                    text = "Öppna Health Connect i Play Butik",
                                     onClick = onOpenHealthConnectSettings,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Text("Öppna Health Connect i Play Butik", fontWeight = FontWeight.SemiBold)
-                                }
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
 
                             else -> {
@@ -666,47 +563,15 @@ fun ActivityAndWorkoutScreen(
 
             // 3. Log Custom Workout Form Card
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(EmeraldPrimary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FitnessCenter,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Logga eget träningspass",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Uppskattad förbränning beräknas från din vikt (${userWeightKg.toInt()} kg)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                ZevraCard(hero = true) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ZevraSectionHeader(
+                            title = "Logga eget träningspass",
+                            subtitle = "Uppskattad förbränning beräknas från din vikt (${userWeightKg.toInt()} kg)",
+                            leadingIcon = Icons.Default.FitnessCenter,
+                            leadingTint = zevraColors.accentText
+                        )
 
-                        // Workout type selection grid
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -723,7 +588,7 @@ fun ActivityAndWorkoutScreen(
                                     label = {
                                         Text(
                                             text = type.displayName,
-                                            fontSize = 12.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     },
@@ -735,21 +600,19 @@ fun ActivityAndWorkoutScreen(
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = EmeraldPrimary.copy(alpha = 0.2f),
-                                        selectedLabelColor = MaterialTheme.colorScheme.primary,
-                                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                                        selectedContainerColor = zevraColors.brandPrimary.copy(alpha = 0.20f),
+                                        selectedLabelColor = zevraColors.accentText,
+                                        selectedLeadingIconColor = zevraColors.accentText
                                     ),
                                     modifier = Modifier.testTag("workout_type_${type.id}")
                                 )
                             }
                         }
 
-                        // Quick Duration Chips
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "Tid (snabbval)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(
@@ -761,25 +624,21 @@ fun ActivityAndWorkoutScreen(
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(40.dp)
+                                            .height(42.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable {
                                                 durationText = mins.toString()
                                                 caloriesManuallyEdited = false
                                             },
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (selected) EmeraldPrimary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (selected) EmeraldPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                        )
+                                        color = if (selected) zevraColors.brandPrimary else zevraColors.surfaceSubtle
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = "$mins min",
-                                                fontSize = 12.sp,
+                                                style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurface
+                                                color = if (selected) zevraColors.onBrandPrimary else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -787,7 +646,6 @@ fun ActivityAndWorkoutScreen(
                             }
                         }
 
-                        // Duration and Calories side by side
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -832,9 +690,8 @@ fun ActivityAndWorkoutScreen(
                         if (caloriesManuallyEdited && autoEstimatedCalories > 0) {
                             Text(
                                 text = "Uppskattad förbränning: $autoEstimatedCalories kcal • Tryck för att återställa",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = zevraColors.accentText,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
@@ -874,34 +731,35 @@ fun ActivityAndWorkoutScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Spara även till Health Connect",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "Dela passet och kalorierna med andra hälsoappar",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Switch(
                                     checked = syncToHealthConnect,
                                     onCheckedChange = { syncToHealthConnect = it },
-                                    colors = SwitchDefaults.colors(checkedTrackColor = EmeraldPrimary)
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = zevraColors.onBrandPrimary,
+                                        checkedTrackColor = zevraColors.brandPrimary
+                                    )
                                 )
                             }
                         }
 
-                        if (!workoutSaveError.isNullOrBlank()) {
-                            Text(
-                                text = workoutSaveError!!,
-                                color = MaterialTheme.colorScheme.error,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.testTag("workout_save_error_text")
-                            )
-                        }
+                        ZevraStatusBanner(
+                            visible = !workoutSaveError.isNullOrBlank(),
+                            message = workoutSaveError ?: "",
+                            type = ZevraBannerType.Error,
+                            modifier = Modifier.testTag("workout_save_error_text")
+                        )
 
-                        Button(
+                        ZevraPrimaryButton(
+                            text = "Logga träningspass (+$effectiveCalories kcal)",
                             onClick = {
                                 if (durationMinutes > 0 && !isSavingWorkout) {
                                     val titleToSave = customTitle.trim().ifBlank { selectedType.displayName }
@@ -921,6 +779,7 @@ fun ActivityAndWorkoutScreen(
                                             customTitle = ""
                                             notesText = ""
                                             caloriesManuallyEdited = false
+                                            triggerConfirmationHaptic(view)
                                         } else {
                                             workoutSaveError = res.exceptionOrNull()?.localizedMessage
                                                 ?: "Kunde inte spara träningspass. Försök igen."
@@ -929,57 +788,29 @@ fun ActivityAndWorkoutScreen(
                                 }
                             },
                             enabled = durationMinutes > 0 && effectiveCalories > 0 && !isSavingWorkout,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("save_workout_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = Color.Black
-                            )
-                        ) {
-                            if (isSavingWorkout) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color.Black
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Sparar träningspass...",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                            } else {
-                                Text(
-                                    text = "Logga träningspass (+$effectiveCalories kcal)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp
-                                )
-                            }
-                        }
+                            isLoading = isSavingWorkout,
+                            loadingText = "Sparar träningspass...",
+                            modifier = Modifier.testTag("save_workout_button")
+                        )
                     }
                 }
             }
 
             // 4. Logged Workouts & Health Connect Sessions for Selected Date
             item {
-                Text(
-                    text = "Registrerade träningspass ($currentDate)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                ZevraSectionHeader(
+                    title = "Registrerade träningspass",
+                    subtitle = formattedDateDisplay,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             if (manualWorkouts.isEmpty() && externalHcWorkouts.isEmpty()) {
                 item {
-                    Card(
+                    ZevraSubtleSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp
                     ) {
                         Column(
                             modifier = Modifier
@@ -988,20 +819,22 @@ fun ActivityAndWorkoutScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.FitnessCenter,
-                                contentDescription = null,
+                            ZevraIconBadge(
+                                icon = Icons.Default.FitnessCenter,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp)
+                                containerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
+                                size = 44.dp,
+                                iconSize = 22.dp,
+                                circular = true
                             )
                             Text(
                                 text = "Inga träningspass loggade denna dag",
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Logga ett pass ovan eller synka från Health Connect.",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -1049,15 +882,16 @@ private fun EnergyBreakdownPill(
     ) {
         Text(
             text = label,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = value,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = color,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = color
         )
         Text(
             text = suffix,
@@ -1074,16 +908,14 @@ private fun ManualWorkoutCard(
     onDelete: () -> Unit
 ) {
     val type = remember(workout.workoutType) { WorkoutType.fromId(workout.workoutType) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+    val zevraColors = ZevraTheme.colors
+    ZevraCard(
+        hero = false,
+        contentPadding = 14.dp,
+        modifier = Modifier.zevraRegistrationPulse(workout.logId.ifBlank { workout.id })
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1091,20 +923,13 @@ private fun ManualWorkoutCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(EmeraldPrimary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = workoutIcon(type),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                ZevraIconBadge(
+                    icon = workoutIcon(type),
+                    tint = zevraColors.accentText,
+                    containerColor = zevraColors.brandPrimary.copy(alpha = 0.14f),
+                    size = 44.dp,
+                    iconSize = 22.dp
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -1112,7 +937,7 @@ private fun ManualWorkoutCard(
                     Text(
                         text = workout.title.ifBlank { type.displayName },
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1125,7 +950,7 @@ private fun ManualWorkoutCard(
                     if (workout.notes.isNotBlank()) {
                         Text(
                             text = workout.notes,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1134,9 +959,8 @@ private fun ManualWorkoutCard(
                     if (workout.syncedToHealthConnect) {
                         Text(
                             text = "Synkad till Health Connect",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelSmall,
+                            color = zevraColors.accentText
                         )
                     }
                 }
@@ -1163,16 +987,9 @@ private fun ManualWorkoutCard(
 
 @Composable
 private fun HealthConnectWorkoutCard(workout: HealthConnectWorkoutSummary) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MacroWater.copy(alpha = 0.38f))
-    ) {
+    ZevraCard(hero = false, contentPadding = 14.dp) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1180,20 +997,13 @@ private fun HealthConnectWorkoutCard(workout: HealthConnectWorkoutSummary) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MacroWater.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.HealthAndSafety,
-                        contentDescription = null,
-                        tint = MacroWater,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                ZevraIconBadge(
+                    icon = Icons.Default.HealthAndSafety,
+                    tint = MacroWater,
+                    containerColor = MacroWater.copy(alpha = 0.14f),
+                    size = 44.dp,
+                    iconSize = 22.dp
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -1201,7 +1011,7 @@ private fun HealthConnectWorkoutCard(workout: HealthConnectWorkoutSummary) {
                     Text(
                         text = workout.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1224,7 +1034,7 @@ private fun HealthConnectWorkoutCard(workout: HealthConnectWorkoutSummary) {
             ) {
                 Text(
                     text = "Health Connect",
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MacroWater,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

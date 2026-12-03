@@ -1,6 +1,5 @@
 package com.example.ui.recipes
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,8 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -43,8 +40,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,18 +61,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.FoodIngredient
 import com.example.data.model.FoodUnit
 import com.example.data.model.Recipe
 import com.example.data.model.SwedishFoodDatabase
 import com.example.data.model.SwedishFoodEntry
 import com.example.data.repository.AiNutritionService
+import com.example.ui.components.KeyboardAwareDialogBackHandler
+import com.example.ui.components.KeyboardAwareModalBottomSheet
+import com.example.ui.components.ZevraBannerType
+import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraPrimaryButton
+import com.example.ui.components.ZevraSecondaryButton
+import com.example.ui.components.ZevraStatusBanner
+import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.theme.CalorieOver
-import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroFiber
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.formatMacroDecimal
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -92,6 +96,7 @@ fun RecipeBuilderSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
+    val zevraColors = ZevraTheme.colors
 
     var recipeName by remember(existingRecipe) { mutableStateOf(existingRecipe?.name ?: "") }
     var recipeDescription by remember(existingRecipe) { mutableStateOf(existingRecipe?.description ?: "") }
@@ -129,10 +134,10 @@ fun RecipeBuilderSheet(
     val perServingFat = remember(totalFat, servings) { totalFat / servings.coerceAtLeast(1) }
     val perServingFiber = remember(totalFiber, servings) { totalFiber / servings.coerceAtLeast(1) }
 
-    com.example.ui.components.KeyboardAwareModalBottomSheet(
+    KeyboardAwareModalBottomSheet(
         onDismissRequest = { if (!isSavingRecipe) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = zevraColors.surface
     ) {
         Column(
             modifier = Modifier
@@ -148,8 +153,7 @@ fun RecipeBuilderSheet(
             ) {
                 Text(
                     text = if (existingRecipe == null) "Skapa nytt recept" else "Redigera recept",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleLarge
                 )
                 IconButton(
                     onClick = { if (!isSavingRecipe) onDismiss() },
@@ -172,6 +176,7 @@ fun RecipeBuilderSheet(
                         onValueChange = { recipeName = it },
                         label = { Text("Receptnamn (t.ex. Proteinpannkakor)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("recipe_name_input")
@@ -184,30 +189,29 @@ fun RecipeBuilderSheet(
                         onValueChange = { recipeDescription = it },
                         label = { Text("Beskrivning / anteckning (valfritt)") },
                         maxLines = 2,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 // Servings Stepper
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 Text(
                                     text = "Antal portioner",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
                                     text = "Näringsvärden räknas om per portion",
@@ -226,7 +230,7 @@ fun RecipeBuilderSheet(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface),
+                                            .background(zevraColors.surface),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(Icons.Default.Remove, contentDescription = "Minska portioner")
@@ -234,7 +238,7 @@ fun RecipeBuilderSheet(
                                 }
                                 Text(
                                     text = "$servings st",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 )
@@ -248,13 +252,13 @@ fun RecipeBuilderSheet(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(EmeraldPrimary.copy(alpha = 0.2f)),
+                                            .background(zevraColors.brandPrimary.copy(alpha = 0.2f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             Icons.Default.Add,
                                             contentDescription = "Öka portioner",
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = zevraColors.accentText
                                         )
                                     }
                                 }
@@ -265,41 +269,37 @@ fun RecipeBuilderSheet(
 
                 // Live Nutrition Per Serving Card
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = EmeraldPrimary.copy(alpha = 0.1f)),
-                        border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
+                    ZevraCard(
+                        hero = false,
+                        highlighted = true,
+                        contentPadding = 14.dp
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Näring per portion",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Totalt: $totalCalories kcal ($servings port)",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                MacroMiniStat("Kcal", "$perServingKcal", MaterialTheme.colorScheme.primary)
-                                MacroMiniStat("Protein", "${formatMacroDecimal(perServingProtein)}g", MacroProtein)
-                                MacroMiniStat("Kolh.", "${formatMacroDecimal(perServingCarbs)}g", MacroCarbs)
-                                MacroMiniStat("Fett", "${formatMacroDecimal(perServingFat)}g", MacroFat)
-                                MacroMiniStat("Fiber", "${formatMacroDecimal(perServingFiber)}g", MacroFiber)
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Näring per portion",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = zevraColors.accentText
+                            )
+                            Text(
+                                text = "Totalt: $totalCalories kcal ($servings port)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            MacroMiniStat("Kcal", "$perServingKcal", zevraColors.accentText)
+                            MacroMiniStat("Protein", "${formatMacroDecimal(perServingProtein)}g", MacroProtein)
+                            MacroMiniStat("Kolh.", "${formatMacroDecimal(perServingCarbs)}g", MacroCarbs)
+                            MacroMiniStat("Fett", "${formatMacroDecimal(perServingFat)}g", MacroFat)
+                            MacroMiniStat("Fiber", "${formatMacroDecimal(perServingFiber)}g", MacroFiber)
                         }
                     }
                 }
@@ -309,37 +309,36 @@ fun RecipeBuilderSheet(
                     Text(
                         text = "Ingredienser i receptet (${ingredients.size})",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 if (ingredients.isEmpty()) {
                     item {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        ZevraSubtleSurface(
+                            color = zevraColors.surfaceSubtle,
+                            radius = 16.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "Inga ingredienser tillagda ännu. Sök i den svenska livsmedelsdatabasen nedan för att lägga till.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(12.dp)
+                                modifier = Modifier.padding(14.dp)
                             )
                         }
                     }
                 } else {
                     itemsIndexed(ingredients) { idx, ing ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        ZevraSubtleSurface(
+                            color = zevraColors.surfaceSubtle,
+                            radius = 16.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                                    .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -347,7 +346,8 @@ fun RecipeBuilderSheet(
                                     Text(
                                         text = "${ing.name} (${ing.amountGrams} g)",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "${ing.calories} kcal • P ${formatMacroDecimal(ing.protein)}g • K ${formatMacroDecimal(ing.carbs)}g • F ${formatMacroDecimal(ing.fat)}g",
@@ -375,12 +375,12 @@ fun RecipeBuilderSheet(
                 // Swedish Food Database Search
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    HorizontalDivider()
+                    HorizontalDivider(color = zevraColors.subtleOutline)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Lägg till livsmedel från svensk databas",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
@@ -396,6 +396,7 @@ fun RecipeBuilderSheet(
                             }
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("add_ingredient_search_input")
@@ -403,7 +404,10 @@ fun RecipeBuilderSheet(
 
                     if (searchQuery.trim().length >= 2 && aiNutritionService != null) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
+                        ZevraSecondaryButton(
+                            text = if (isAiSearching) "Söker..." else "Sök \"$searchQuery\" med AI-databas",
+                            icon = Icons.Default.AutoAwesome,
+                            enabled = !isAiSearching,
                             onClick = {
                                 val q = searchQuery.trim()
                                 if (q.isNotEmpty() && !isAiSearching) {
@@ -426,20 +430,8 @@ fun RecipeBuilderSheet(
                                     }
                                 }
                             },
-                            enabled = !isAiSearching,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            if (isAiSearching) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                            } else {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text("Sök \"$searchQuery\" med AI-databas")
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     if (!aiStatusText.isNullOrBlank()) {
@@ -447,7 +439,7 @@ fun RecipeBuilderSheet(
                         Text(
                             text = aiStatusText!!,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = zevraColors.accentText
                         )
                     }
                 }
@@ -455,19 +447,16 @@ fun RecipeBuilderSheet(
                 // Search result rows
                 items(matchingFoods.size) { index ->
                     val entry = matchingFoods[index]
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { foodForAmountDialog = entry }
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceSubtle,
+                        radius = 16.dp,
+                        onClick = { foodForAmountDialog = entry },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -475,7 +464,8 @@ fun RecipeBuilderSheet(
                                 Text(
                                     text = entry.displayName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "${entry.caloriesPer100g} kcal/100g • P ${formatMacroDecimal(entry.proteinPer100g)}g • K ${formatMacroDecimal(entry.carbsPer100g)}g • F ${formatMacroDecimal(entry.fatPer100g)}g",
@@ -486,12 +476,12 @@ fun RecipeBuilderSheet(
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 shape = CircleShape,
-                                color = EmeraldPrimary.copy(alpha = 0.16f)
+                                color = zevraColors.brandPrimary.copy(alpha = 0.16f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Lägg till ${entry.displayName}",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = zevraColors.accentText,
                                     modifier = Modifier.padding(8.dp).size(18.dp)
                                 )
                             }
@@ -502,25 +492,22 @@ fun RecipeBuilderSheet(
                 item { Spacer(modifier = Modifier.height(8.dp)) }
             }
 
-            if (!saveRecipeError.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = saveRecipeError!!,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("recipe_save_error_text")
-                )
-            }
+            ZevraStatusBanner(
+                visible = !saveRecipeError.isNullOrBlank(),
+                message = saveRecipeError ?: "",
+                type = ZevraBannerType.Error,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .testTag("recipe_save_error_text")
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             val canSave = recipeName.isNotBlank() && ingredients.isNotEmpty() && !isSavingRecipe
-            Button(
+            ZevraPrimaryButton(
+                text = if (existingRecipe == null) "Spara recept ($perServingKcal kcal/port)" else "Uppdatera recept",
                 onClick = {
-                    if (isSavingRecipe) return@Button
+                    if (isSavingRecipe) return@ZevraPrimaryButton
                     val saved = Recipe.fromIngredients(
                         recipeId = existingRecipe?.recipeId ?: "",
                         userId = existingRecipe?.userId ?: "",
@@ -541,34 +528,13 @@ fun RecipeBuilderSheet(
                     }
                 },
                 enabled = canSave,
+                isLoading = isSavingRecipe,
+                loadingText = "Sparar recept...",
+                icon = Icons.Default.Check,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(bottom = 6.dp)
-                    .testTag("save_recipe_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = Color.Black
-                )
-            ) {
-                if (isSavingRecipe) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.Black
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sparar recept...", fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(Icons.Default.Check, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (existingRecipe == null) "Spara recept ($perServingKcal kcal/port)" else "Uppdatera recept",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+                    .padding(bottom = 8.dp)
+                    .testTag("save_recipe_button")
+            )
         }
     }
 
@@ -591,6 +557,7 @@ private fun IngredientAmountDialog(
     onDismiss: () -> Unit,
     onConfirm: (FoodIngredient) -> Unit
 ) {
+    val zevraColors = ZevraTheme.colors
     val units = listOf(
         FoodUnit.GRAM,
         FoodUnit.PORTION,
@@ -610,16 +577,18 @@ private fun IngredientAmountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false),
+        shape = RoundedCornerShape(20.dp),
+        containerColor = zevraColors.surface,
+        properties = DialogProperties(dismissOnBackPress = false),
         title = {
             Text(
                 text = entry.displayName,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleMedium
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                com.example.ui.components.KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
+                KeyboardAwareDialogBackHandler(onDismiss = onDismiss)
                 Text(
                     text = "Välj enhet och mängd",
                     style = MaterialTheme.typography.bodySmall,
@@ -642,8 +611,8 @@ private fun IngredientAmountDialog(
                             },
                             label = { Text(unit.shortLabel, maxLines = 1, softWrap = false) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.Black
+                                selectedContainerColor = zevraColors.brandPrimary,
+                                selectedLabelColor = zevraColors.onBrandPrimary
                             )
                         )
                     }
@@ -654,23 +623,25 @@ private fun IngredientAmountDialog(
                     label = { Text("Mängd (${selectedUnit.label})") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (previewIngredient != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = EmeraldPrimary.copy(alpha = 0.1f),
+                    ZevraSubtleSurface(
+                        color = zevraColors.surfaceTint,
+                        radius = 12.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(
                                 text = "${previewIngredient.amountGrams} g • ${previewIngredient.calories} kcal",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.titleSmall,
+                                color = zevraColors.accentText
                             )
                             Text(
                                 text = "P: ${formatMacroDecimal(previewIngredient.protein)}g • K: ${formatMacroDecimal(previewIngredient.carbs)}g • F: ${formatMacroDecimal(previewIngredient.fat)}g",
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -685,12 +656,13 @@ private fun IngredientAmountDialog(
                     }
                 },
                 enabled = previewIngredient != null,
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldPrimary,
-                    contentColor = Color.Black
+                    containerColor = zevraColors.brandPrimary,
+                    contentColor = zevraColors.onBrandPrimary
                 )
             ) {
-                Text("Lägg till", fontWeight = FontWeight.Bold)
+                Text("Lägg till", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {

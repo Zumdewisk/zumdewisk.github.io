@@ -2,7 +2,6 @@ package com.example.ui.dashboard
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +47,7 @@ import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
 import com.example.ui.theme.MintAccent
+import com.example.ui.theme.ZevraTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -85,6 +83,8 @@ fun CalorieCircularProgress(
         Modifier
     }
 
+    val zevraColors = ZevraTheme.colors
+
     Box(
         modifier = modifier
             .size(196.dp)
@@ -103,7 +103,7 @@ fun CalorieCircularProgress(
             .testTag("calorie_ring_clickable"),
         contentAlignment = Alignment.Center
     ) {
-        val trackColor = MaterialTheme.colorScheme.surfaceVariant
+        val trackColor = zevraColors.surfaceSubtle
         val arcBrush = if (isOverTarget) {
             Brush.sweepGradient(listOf(CalorieOver, Color(0xFFF97316), CalorieOver))
         } else {
@@ -113,7 +113,6 @@ fun CalorieCircularProgress(
         Canvas(modifier = Modifier.size(180.dp)) {
             val strokeWidth = 15.dp.toPx()
 
-            // Background Track
             drawArc(
                 color = trackColor,
                 startAngle = -90f,
@@ -122,7 +121,6 @@ fun CalorieCircularProgress(
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
             )
 
-            // Animated Foreground Arc
             if (animatedProgress > 0f) {
                 drawArc(
                     brush = arcBrush,
@@ -139,7 +137,7 @@ fun CalorieCircularProgress(
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (isOverTarget) CalorieOver.copy(alpha = 0.14f) else EmeraldPrimary.copy(alpha = 0.14f)
+                color = if (isOverTarget) CalorieOver.copy(alpha = 0.14f) else zevraColors.brandPrimary.copy(alpha = 0.14f)
             ) {
                 val badgeText = when {
                     showPercentagePrimary && isOverTarget -> "ÖVER DAGSMÅL"
@@ -149,10 +147,11 @@ fun CalorieCircularProgress(
                 }
                 Text(
                     text = badgeText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    color = if (isOverTarget) CalorieOver else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = if (isOverTarget) CalorieOver else zevraColors.accentText,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -174,7 +173,7 @@ fun CalorieCircularProgress(
                 } else {
                     "kcal • $rawPercent% av mål"
                 },
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -195,6 +194,7 @@ fun MacroProgressBar(
     val progress = (consumed.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
     val remaining = (target - roundedConsumed).coerceAtLeast(0)
     val over = (roundedConsumed - target).coerceAtLeast(0)
+    val zevraColors = ZevraTheme.colors
 
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
@@ -202,21 +202,17 @@ fun MacroProgressBar(
         label = "macro_$name"
     )
 
-    Card(
+    Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.22f))
+        color = zevraColors.surfaceSubtle
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 11.dp),
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Top label row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -227,35 +223,34 @@ fun MacroProgressBar(
                         .clip(CircleShape)
                         .background(color)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = name,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Consumed / Target cleanly stacked so numbers never wrap awkwardly
             Row(
                 verticalAlignment = Alignment.Bottom,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "$roundedConsumed",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     maxLines = 1
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Text(
                     text = "/ ${target}g",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -279,8 +274,7 @@ fun MacroProgressBar(
                     remaining == 0 && roundedConsumed > 0 -> "Mål nått"
                     else -> "${remaining}g kvar"
                 },
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelSmall,
                 color = if (over > 0) CalorieOver else color,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

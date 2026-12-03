@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.ZevraTheme
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateState
 import java.util.Locale
@@ -156,7 +156,7 @@ fun AppUpdateDialogContent(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Uppdaterad",
-                            tint = EmeraldDark,
+                            tint = ZevraTheme.colors.accentText,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -179,7 +179,7 @@ fun AppUpdateDialogContent(
                         onClick = onCloseDialog,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            contentColor = ZevraTheme.colors.onBrandPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -206,7 +206,7 @@ fun AppUpdateDialogContent(
                         Icon(
                             imageVector = Icons.Default.SystemUpdate,
                             contentDescription = "Ny uppdatering",
-                            tint = EmeraldDark,
+                            tint = ZevraTheme.colors.accentText,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -220,27 +220,25 @@ fun AppUpdateDialogContent(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = EmeraldPrimary.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f))
+                            shape = RoundedCornerShape(14.dp),
+                            color = ZevraTheme.colors.surfaceTint
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "Installerad: v${state.currentVersionName}",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "Ny: v${state.remote.versionName}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = EmeraldDark
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ZevraTheme.colors.accentText
                                 )
                             }
                         }
@@ -271,7 +269,7 @@ fun AppUpdateDialogContent(
                         onClick = { onStartDownload(state.remote) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            contentColor = ZevraTheme.colors.onBrandPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -314,7 +312,7 @@ fun AppUpdateDialogContent(
                         Icon(
                             imageVector = Icons.Default.Download,
                             contentDescription = "Laddar ner uppdatering",
-                            tint = EmeraldDark,
+                            tint = ZevraTheme.colors.accentText,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -391,7 +389,7 @@ fun AppUpdateDialogContent(
                         Icon(
                             imageVector = Icons.Default.Security,
                             contentDescription = "Behörighet krävs",
-                            tint = EmeraldDark,
+                            tint = ZevraTheme.colors.accentText,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -414,7 +412,7 @@ fun AppUpdateDialogContent(
                         onClick = onOpenUnknownSourcesSettings,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            contentColor = ZevraTheme.colors.onBrandPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -449,7 +447,7 @@ fun AppUpdateDialogContent(
                         Icon(
                             imageVector = Icons.Default.InstallMobile,
                             contentDescription = "Redo att installera",
-                            tint = EmeraldDark,
+                            tint = ZevraTheme.colors.accentText,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -472,7 +470,7 @@ fun AppUpdateDialogContent(
                         onClick = { onLaunchInstaller(state.apkFile) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            contentColor = ZevraTheme.colors.onBrandPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -536,7 +534,7 @@ fun AppUpdateDialogContent(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = EmeraldPrimary,
-                            contentColor = Color.Black
+                            contentColor = ZevraTheme.colors.onBrandPrimary
                         ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
