@@ -81,6 +81,8 @@ import com.example.data.repository.NutritionRepository
 import com.example.notifications.ReminderNotificationHelper
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraCollapsibleCard
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraMacroPill
 import com.example.ui.components.ZevraPrimaryButton
@@ -122,6 +124,7 @@ fun ProfileScreen(
     val coroutineScope = rememberCoroutineScope()
     var showAiMemoryDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var remindersExpanded by remember { mutableStateOf(true) }
 
     var hasNotifPermission by remember {
         mutableStateOf(ReminderNotificationHelper.hasNotificationPermission(context))
@@ -1001,22 +1004,24 @@ fun ProfileScreen(
                     }
                 }
 
-                ZevraCard(
-                    hero = true,
+                val activeNotifCount = (if (notificationSettings.mealRemindersEnabled) 1 else 0) +
+                    (if (notificationSettings.waterRemindersEnabled) 1 else 0)
+                ZevraCollapsibleCard(
+                    title = "Påminnelser (FCM)",
+                    subtitle = if (fcmToken.isNotBlank()) {
+                        "Push ansluten via Firebase Cloud Messaging"
+                    } else {
+                        "Dagliga påminnelser för måltider & vatten"
+                    },
+                    expanded = remindersExpanded,
+                    onToggle = { remindersExpanded = !remindersExpanded },
+                    leadingIcon = Icons.Default.NotificationsActive,
+                    leadingTint = zevraColors.accentText,
+                    summaryBadge = if (activeNotifCount > 0) "$activeNotifCount aktiva" else "Av",
                     highlighted = notificationSettings.mealRemindersEnabled || notificationSettings.waterRemindersEnabled,
                     modifier = Modifier.testTag("profile_reminders_card")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ZevraSectionHeader(
-                            title = "Påminnelser (FCM)",
-                            subtitle = if (fcmToken.isNotBlank()) {
-                                "Push ansluten via Firebase Cloud Messaging"
-                            } else {
-                                "Dagliga påminnelser för måltider & vatten"
-                            },
-                            leadingIcon = Icons.Default.NotificationsActive,
-                            leadingTint = zevraColors.accentText
-                        )
 
                         if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             ZevraSubtleSurface(
@@ -1408,10 +1413,10 @@ fun ProfileScreen(
                 title = { Text("AI:ns inlärda regler", style = MaterialTheme.typography.titleLarge) },
                 text = {
                     if (learnedCorrections.isEmpty()) {
-                        Text(
-                            text = "AI:n har inga sparade regler än. När du rättar en analyserad måltid sparas din feedback här så att AI:n gör rätt i framtiden.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ZevraEmptyState(
+                            icon = Icons.Default.Psychology,
+                            title = "Inga inlärda regler ännu",
+                            description = "När du rättar en analyserad måltid sparas din feedback här så att AI:n gör rätt i framtiden."
                         )
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {

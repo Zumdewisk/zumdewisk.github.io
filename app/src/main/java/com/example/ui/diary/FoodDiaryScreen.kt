@@ -100,6 +100,7 @@ import com.example.data.repository.StorageRepository
 import com.example.ui.components.AppDatePickerDialog
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraCollapsibleCard
 import com.example.ui.components.ZevraDateNavigator
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraMacroPill
@@ -109,7 +110,6 @@ import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.components.zevraRegistrationPulse
 import com.example.ui.scanner.AiCorrectionSheet
 import com.example.ui.scanner.VoiceMealLogSheet
-import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
@@ -191,14 +191,17 @@ fun FoodDiaryScreen(
     var voiceCategoryForSheet by remember { mutableStateOf<String?>(null) }
     var highlightedCategory by remember { mutableStateOf<String?>(null) }
     var isDiaryActionBusy by remember { mutableStateOf(false) }
+    var eatAgainExpanded by remember { mutableStateOf(true) }
     val listState = rememberLazyListState()
+    val zevraColors = ZevraTheme.colors
+    val zevraSpacing = ZevraTheme.spacing
 
     val categories = listOf(
         Triple("frukost", "Frukost", Icons.Default.WbSunny to MacroCarbs),
         Triple("lunch", "Lunch", Icons.Default.Restaurant to EmeraldPrimary),
         Triple("middag", "Middag", Icons.Default.DinnerDining to MacroProtein),
         Triple("mellanmal", "Mellanmål", Icons.Default.BakeryDining to MacroFat),
-        Triple("ovrigt", "Övrigt", Icons.Default.Restaurant to EmeraldDark)
+        Triple("ovrigt", "Övrigt", Icons.Default.Restaurant to zevraColors.accentText)
     )
 
     val yesterdayMeals = remember(allMeals, previousDateStr) {
@@ -229,8 +232,6 @@ fun FoodDiaryScreen(
         }
     }
 
-    val zevraColors = ZevraTheme.colors
-    val zevraSpacing = ZevraTheme.spacing
     val totalDayCalories = meals.sumOf { it.calories }
     val totalDayProtein = meals.sumOf { it.protein }
     val totalDayCarbs = meals.sumOf { it.carbs }
@@ -349,31 +350,20 @@ fun FoodDiaryScreen(
                 }
             }
 
-            // Quick "Ät igen & Gårdagens måltider" 1-tap Card
+            // Quick "Ät igen & Gårdagens måltider" Collapsible 1-tap Card
             if (showEatAgainSection) {
                 item(key = "eat_again_section") {
-                    ZevraCard(
-                        modifier = Modifier.testTag("eat_again_section"),
-                        hero = false,
-                        contentPadding = 16.dp
+                    val quickCount = recurringMeals.size + if (yesterdayMeals.isNotEmpty()) 1 else 0
+                    ZevraCollapsibleCard(
+                        title = "Ät igen • Snabbkopiera",
+                        subtitle = if (eatAgainExpanded) "Kopiera gårdagens mål eller dina vanligaste val" else "Tryck för att visa snabbval",
+                        expanded = eatAgainExpanded,
+                        onToggle = { eatAgainExpanded = !eatAgainExpanded },
+                        leadingIcon = Icons.Default.Replay,
+                        summaryBadge = "$quickCount snabbval",
+                        modifier = Modifier.testTag("eat_again_section")
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Replay,
-                                    contentDescription = null,
-                                    tint = zevraColors.accentText,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Ät igen • Snabbkopiera",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
 
                             if (yesterdayBreakfast.isNotEmpty() || yesterdayMeals.isNotEmpty()) {
                                 Row(
@@ -1343,7 +1333,7 @@ private fun MealEntryRow(
                                 }
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Text("AI", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ZevraTheme.colors.accentText)
                         }
                     }
                 }
@@ -1420,7 +1410,7 @@ private fun MealEntryRow(
                                 Icon(
                                     imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                                     contentDescription = null,
-                                    tint = Color(0xFFF59E0B)
+                                    tint = MacroCarbs
                                 )
                             },
                             onClick = {
@@ -1459,10 +1449,10 @@ private fun MacroMiniChip(text: String, color: Color) {
     ) {
         Text(
             text = text,
-            fontSize = 10.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = color,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             maxLines = 1
         )
     }

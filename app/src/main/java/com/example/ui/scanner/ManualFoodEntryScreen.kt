@@ -105,6 +105,7 @@ import com.example.data.repository.AiNutritionService
 import com.example.ui.components.KeyboardAwareModalBottomSheet
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraMacroPill
 import com.example.ui.components.ZevraPrimaryButton
@@ -284,7 +285,7 @@ fun ManualFoodEntryScreen(
         }
     }
 
-    val aiAccent = Color(0xFF8B5CF6)
+    val aiAccent = zevraColors.aiAccent
 
     Scaffold(
         containerColor = zevraColors.background,
@@ -577,47 +578,17 @@ fun ManualFoodEntryScreen(
                 // Results list or Empty State
                 if (searchResults.isEmpty()) {
                     item(key = "empty_search_state") {
-                        ZevraSubtleSurface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            color = zevraColors.surfaceSubtle,
-                            radius = zevraRadii.card
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = if (searchQuery.isNotBlank()) "Hittade inte '${searchQuery.trim()}' lokalt" else "Inga livsmedel hittades",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "Vår globala AI-databas täcker all mat i hela världen – inklusive svenska och internationella restauranger, märken och butiksvaror.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                                if (searchQuery.isNotBlank()) {
-                                    Button(
-                                        onClick = { performGlobalAiSearch(searchQuery) },
-                                        enabled = !isAiSearching,
-                                        shape = RoundedCornerShape(zevraRadii.button),
-                                        colors = ButtonDefaults.buttonColors(containerColor = aiAccent),
-                                        modifier = Modifier.testTag("ai_search_empty_state_button")
-                                    ) {
-                                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Sök '${searchQuery.trim()}' i globala databasen")
-                                    }
-                                }
-                            }
-                        }
+                        ZevraEmptyState(
+                            icon = Icons.Default.Search,
+                            title = if (searchQuery.isNotBlank()) "Hittade inte '${searchQuery.trim()}' lokalt" else "Inga livsmedel hittades",
+                            description = "Vår globala AI-databas täcker all mat i hela världen – inklusive svenska och internationella restauranger, märken och butiksvaror.",
+                            iconTint = aiAccent,
+                            actionLabel = if (searchQuery.isNotBlank() && !isAiSearching) "Sök '${searchQuery.trim()}' med AI" else null,
+                            onAction = if (searchQuery.isNotBlank() && !isAiSearching) {
+                                { performGlobalAiSearch(searchQuery) }
+                            } else null,
+                            actionTestTag = "ai_search_empty_state_button"
+                        )
                     }
                 } else {
                     items(searchResults, key = { it.id }) { food ->
@@ -852,7 +823,7 @@ private fun FoodResultCard(
                         Text(
                             text = food.itemType.label,
                             color = badgeColor,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -867,7 +838,7 @@ private fun FoodResultCard(
                         Text(
                             text = food.brand,
                             color = zevraColors.accentText,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

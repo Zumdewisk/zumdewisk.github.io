@@ -3,11 +3,19 @@ package com.example.ui.navigation
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import com.example.ads.AdManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -15,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
@@ -669,9 +678,33 @@ fun AppNavigation(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            when (currentScreen) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    val isCameraTransition = targetState is Screen.LogFood || initialState is Screen.LogFood
+                    if (isCameraTransition) {
+                        fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                    } else {
+                        (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
+                            fadeOut(tween(130, easing = FastOutSlowInEasing))
+                    }
+                },
+                label = "zevra_screen_transition"
+            ) { screen ->
+                val contentContainerModifier = if (screen is Screen.LogFood) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                }
+                Box(modifier = contentContainerModifier) {
+                    when (screen) {
                 is Screen.Dashboard -> {
                     DashboardScreen(
                         currentDate = selectedDateStr,
@@ -1301,6 +1334,8 @@ fun AppNavigation(
                             currentScreen = Screen.Dashboard
                         }
                     )
+                }
+                    }
                 }
             }
 

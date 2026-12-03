@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.MealItem
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
+import com.example.ui.components.ZevraAiLoadingCard
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.theme.ZevraTheme
@@ -172,25 +173,16 @@ fun AiAssistantScreen(
             ) {
                 item { Spacer(modifier = Modifier.height(8.dp)) }
 
-                items(messages) { message ->
+                items(messages.filter { it.text.isNotEmpty() }) { message ->
                     ChatMessageBubble(message = message)
                 }
 
                 if (isGenerating && messages.lastOrNull()?.text?.isEmpty() == true) {
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = zevraColors.brandPrimary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                "Kostcoachen tänker...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        ZevraAiLoadingCard(
+                            title = "Kostcoachen analyserar",
+                            subtitle = "Läser din profil och dagens måltider..."
+                        )
                     }
                 }
 

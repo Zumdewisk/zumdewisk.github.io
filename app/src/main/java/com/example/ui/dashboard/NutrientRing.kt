@@ -1,6 +1,7 @@
 package com.example.ui.dashboard
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -73,6 +74,21 @@ fun CalorieCircularProgress(
         targetValue = progress,
         animationSpec = tween(durationMillis = 850),
         label = "calorie_progress"
+    )
+    val animatedDelta by animateIntAsState(
+        targetValue = deltaCalories,
+        animationSpec = tween(durationMillis = 420),
+        label = "calorie_delta_anim"
+    )
+    val animatedPercent by animateIntAsState(
+        targetValue = rawPercent,
+        animationSpec = tween(durationMillis = 420),
+        label = "calorie_percent_anim"
+    )
+    val animatedConsumed by animateIntAsState(
+        targetValue = consumedCalories,
+        animationSpec = tween(durationMillis = 420),
+        label = "calorie_consumed_anim"
     )
 
     val clickableModifier = if (onClick != null) {
@@ -159,7 +175,7 @@ fun CalorieCircularProgress(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = if (showPercentagePrimary) "$rawPercent%" else "$deltaCalories",
+                text = if (showPercentagePrimary) "$animatedPercent%" else "$animatedDelta",
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFeatureSettings = "tnum"
                 ),
@@ -169,11 +185,11 @@ fun CalorieCircularProgress(
 
             Text(
                 text = if (showPercentagePrimary) {
-                    "$consumedCalories / $targetCalories kcal"
+                    "$animatedConsumed / $targetCalories kcal"
                 } else {
-                    "kcal • $rawPercent% av mål"
+                    "kcal • $animatedPercent% av mål"
                 },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -201,9 +217,22 @@ fun MacroProgressBar(
         animationSpec = tween(durationMillis = 650),
         label = "macro_$name"
     )
+    val animatedRoundedConsumed by animateIntAsState(
+        targetValue = roundedConsumed,
+        animationSpec = tween(durationMillis = 360),
+        label = "macro_val_$name"
+    )
+
+    val statusDescription = when {
+        over > 0 -> "$over gram över mål"
+        remaining == 0 && roundedConsumed > 0 -> "mål nått"
+        else -> "$remaining gram kvar"
+    }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$name: $roundedConsumed av $target gram, $statusDescription"
+        },
         shape = RoundedCornerShape(16.dp),
         color = zevraColors.surfaceSubtle
     ) {
@@ -238,7 +267,7 @@ fun MacroProgressBar(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "$roundedConsumed",
+                    text = "$animatedRoundedConsumed",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,

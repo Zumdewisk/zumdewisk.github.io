@@ -2289,6 +2289,26 @@ private fun AnalysisOverlay(
     previewBitmap: Bitmap?,
     onCancel: () -> Unit
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "analysis_pulse")
+    val borderAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "analysis_border_alpha"
+    )
+
+    val activeStep = remember(statusMessage) {
+        val lower = statusMessage.lowercase()
+        when {
+            lower.contains("näring") || lower.contains("kalor") || lower.contains("beräkn") || lower.contains("deklaration") -> 2
+            lower.contains("identifier") || lower.contains("livsmedel") || lower.contains("gemini") || lower.contains("streckkod") || lower.contains("söker") -> 1
+            else -> 0
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2304,12 +2324,13 @@ private fun AnalysisOverlay(
                     modifier = Modifier
                         .size(150.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .border(2.dp, EmeraldPrimary, RoundedCornerShape(20.dp))
+                        .border(2.5.dp, EmeraldPrimary.copy(alpha = borderAlpha), RoundedCornerShape(20.dp))
                 ) {
                     Image(
                         bitmap = previewBitmap.asImageBitmap(),
                         contentDescription = "Analyserad bild",
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
                     )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
@@ -2318,7 +2339,7 @@ private fun AnalysisOverlay(
             CircularProgressIndicator(
                 color = EmeraldPrimary,
                 strokeWidth = 3.5.dp,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(48.dp)
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -2330,11 +2351,39 @@ private fun AnalysisOverlay(
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 3-step AI progress chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("1. Bild", "2. Livsmedel", "3. Näring").forEachIndexed { idx, stepLabel ->
+                    val isReached = idx <= activeStep
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isReached) EmeraldPrimary.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (idx == activeStep) EmeraldPrimary else Color.White.copy(alpha = 0.16f)
+                        )
+                    ) {
+                        Text(
+                            text = stepLabel,
+                            color = if (isReached) EmeraldPrimary else Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp,
+                            fontWeight = if (idx == activeStep) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = statusMessage,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = 0.88f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 lineHeight = 18.sp
@@ -2346,7 +2395,8 @@ private fun AnalysisOverlay(
                 onClick = onCancel,
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Avbryt analys", fontSize = 13.sp)
             }

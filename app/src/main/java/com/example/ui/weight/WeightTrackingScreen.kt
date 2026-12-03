@@ -1,10 +1,19 @@
 package com.example.ui.weight
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +21,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,6 +58,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,11 +76,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfile
@@ -75,6 +91,7 @@ import com.example.data.model.WeightLog
 import com.example.ui.components.KeyboardAwareModalBottomSheet
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraPrimaryButton
 import com.example.ui.components.ZevraSectionHeader
@@ -107,7 +124,7 @@ fun WeightTrackingScreen(
     val coroutineScope = rememberCoroutineScope()
     val zevraColors = ZevraTheme.colors
     var showAddDialog by remember { mutableStateOf(false) }
-    var selectedTimeframeIndex by remember { mutableIntStateOf(0) } // 0 = 7 dagar, 1 = 30 dagar, 2 = 90 dagar, 3 = Alla
+    var selectedTimeframeIndex by remember { mutableIntStateOf(0) } // 0 = 7 d, 1 = 30 d, 2 = 90 d, 3 = 1 år, 4 = Alla
     var selectedPointIndex by remember { mutableStateOf<Int?>(null) }
 
     val view = LocalView.current
@@ -138,6 +155,10 @@ fun WeightTrackingScreen(
             }
             2 -> {
                 val cutoff = today.minusDays(90).format(dateFormatter)
+                sorted.filter { it.date >= cutoff }
+            }
+            3 -> {
+                val cutoff = today.minusYears(1).format(dateFormatter)
                 sorted.filter { it.date >= cutoff }
             }
             else -> sorted
@@ -521,6 +542,7 @@ fun WeightTrackingScreen(
                         ZevraSegmentTab("7 d", testTag = "timeframe_tab_0"),
                         ZevraSegmentTab("30 d", testTag = "timeframe_tab_1"),
                         ZevraSegmentTab("90 d", testTag = "timeframe_tab_2"),
+                        ZevraSegmentTab("1 år", testTag = "timeframe_tab_4"),
                         ZevraSegmentTab("Alla", testTag = "timeframe_tab_3")
                     ),
                     selectedIndex = selectedTimeframeIndex,
@@ -550,79 +572,66 @@ fun WeightTrackingScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (filteredLogs.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(180.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                ZevraIconBadge(
-                                    icon = Icons.Default.MonitorWeight,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    containerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
-                                    size = 48.dp,
-                                    iconSize = 24.dp,
-                                    circular = true
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "Inga viktloggar för denna period ännu.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Tryck på \"Logga vikt\" nedan för att börja följa din kurva.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = zevraColors.accentText
-                                )
-                            }
-                        }
+                        ZevraEmptyState(
+                            icon = Icons.Default.MonitorWeight,
+                            title = "Inga viktloggar för denna period",
+                            description = "Tryck på \"Logga vikt\" nedan för att börja följa din kurva.",
+                            actionLabel = "Logga vikt",
+                            onAction = { showAddDialog = true }
+                        )
                     } else {
                         WeightProgressLineChart(
                             logs = filteredLogs,
                             targetWeightKg = savedTargetWeight,
                             selectedPointIndex = selectedPointIndex,
-                            onPointSelected = { selectedPointIndex = it }
+                            onPointSelected = { idx ->
+                                selectedPointIndex = if (selectedPointIndex == idx) null else idx
+                            }
                         )
 
-                        selectedPointIndex?.let { idx ->
-                            if (idx in filteredLogs.indices) {
+                        AnimatedVisibility(
+                            visible = selectedPointIndex != null && selectedPointIndex in filteredLogs.indices,
+                            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                        ) {
+                            selectedPointIndex?.takeIf { it in filteredLogs.indices }?.let { idx ->
                                 val log = filteredLogs[idx]
-                                Spacer(modifier = Modifier.height(12.dp))
-                                ZevraSubtleSurface(
-                                    color = zevraColors.surfaceTint,
-                                    radius = 16.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                Column {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    ZevraSubtleSurface(
+                                        color = zevraColors.surfaceTint,
+                                        radius = 16.dp,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column {
-                                            Text(
-                                                text = formatSwedishDateLabel(log.date),
-                                                style = MaterialTheme.typography.titleSmall
-                                            )
-                                            if (log.note.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Anteckning: ${log.note}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = formatSwedishDateLabel(log.date),
+                                                    style = MaterialTheme.typography.titleSmall
                                                 )
+                                                if (log.note.isNotBlank()) {
+                                                    Text(
+                                                        text = "Anteckning: ${log.note}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
+                                            Text(
+                                                text = "${formatWeightKg(log.weightKg)} kg",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontFeatureSettings = "tnum"
+                                                ),
+                                                color = zevraColors.accentText
+                                            )
                                         }
-                                        Text(
-                                            text = "${formatWeightKg(log.weightKg)} kg",
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontFeatureSettings = "tnum"
-                                            ),
-                                            color = zevraColors.accentText
-                                        )
                                     }
                                 }
                             }
@@ -647,18 +656,13 @@ fun WeightTrackingScreen(
 
             if (weightLogs.isEmpty()) {
                 item {
-                    ZevraSubtleSurface(
-                        color = zevraColors.surfaceSubtle,
-                        radius = 16.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Ingen historik finns än. Logga din första vikt för att komma igång!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
+                    ZevraEmptyState(
+                        icon = Icons.Default.FitnessCenter,
+                        title = "Ingen vikthistorik ännu",
+                        description = "Logga din första viktmätning för att se trender, BMI-utveckling och beräknat måldatum.",
+                        actionLabel = "Logga första vikt",
+                        onAction = { showAddDialog = true }
+                    )
                 }
             } else {
                 items(weightLogs.sortedByDescending { it.date }, key = { it.logId.ifBlank { it.id } }) { log ->
@@ -725,6 +729,15 @@ private fun WeightProgressLineChart(
     val maxWeight = remember(allReferenceWeights) { (allReferenceWeights.maxOrNull() ?: 80.0) + 1.5 }
     val weightRange = remember(minWeight, maxWeight) { (maxWeight - minWeight).coerceAtLeast(1.0) }
 
+    val chartReveal = remember { Animatable(0f) }
+    LaunchedEffect(points, targetWeightKg) {
+        chartReveal.snapTo(0f)
+        chartReveal.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
+        )
+    }
+
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -756,11 +769,11 @@ private fun WeightProgressLineChart(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Box(
+        Spacer(modifier = Modifier.height(6.dp))
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(216.dp)
                 .pointerInput(points) {
                     detectTapGestures(
                         onTap = { offset ->
@@ -772,11 +785,12 @@ private fun WeightProgressLineChart(
                     )
                 }
         ) {
+            val chartWidthDp = maxWidth
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val topPadding = 16.dp.toPx()
-                val bottomPadding = 24.dp.toPx()
+                val topPadding = 32.dp.toPx()
+                val bottomPadding = 20.dp.toPx()
                 val usableHeight = h - topPadding - bottomPadding
 
                 val gridLinesCount = 4
@@ -806,8 +820,17 @@ private fun WeightProgressLineChart(
                 if (points.size == 1) {
                     val p = points[0]
                     val y = topPadding + usableHeight - (((p.weightKg - minWeight) / weightRange) * usableHeight).toFloat()
-                    val x = w / 2
+                    val x = w / 2f
 
+                    if (selectedPointIndex == 0) {
+                        drawLine(
+                            color = primaryBrand.copy(alpha = 0.45f),
+                            start = Offset(x, topPadding - 6.dp.toPx()),
+                            end = Offset(x, h - bottomPadding),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                        )
+                    }
                     drawCircle(
                         color = primaryBrand,
                         radius = 8.dp.toPx(),
@@ -846,28 +869,41 @@ private fun WeightProgressLineChart(
                     close()
                 }
 
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            primaryBrand.copy(alpha = 0.35f),
-                            primaryBrand.copy(alpha = 0.05f),
-                            Color.Transparent
-                        ),
-                        startY = topPadding,
-                        endY = h - bottomPadding
+                clipRect(right = w * chartReveal.value) {
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                primaryBrand.copy(alpha = 0.35f),
+                                primaryBrand.copy(alpha = 0.05f),
+                                Color.Transparent
+                            ),
+                            startY = topPadding,
+                            endY = h - bottomPadding
+                        )
                     )
-                )
 
-                drawPath(
-                    path = strokePath,
-                    color = primaryBrand,
-                    style = Stroke(
-                        width = 3.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
+                    drawPath(
+                        path = strokePath,
+                        color = primaryBrand,
+                        style = Stroke(
+                            width = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
                     )
-                )
+                }
+
+                selectedPointIndex?.takeIf { it in coords.indices }?.let { selIdx ->
+                    val selPt = coords[selIdx]
+                    drawLine(
+                        color = primaryBrand.copy(alpha = 0.45f),
+                        start = Offset(selPt.x, topPadding - 6.dp.toPx()),
+                        end = Offset(selPt.x, h - bottomPadding),
+                        strokeWidth = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    )
+                }
 
                 coords.forEachIndexed { idx, pt ->
                     val isSelected = selectedPointIndex == idx
@@ -883,6 +919,33 @@ private fun WeightProgressLineChart(
                         color = if (isSelected) primaryBrand else dotCenterColor,
                         radius = radius,
                         center = pt
+                    )
+                }
+            }
+
+            selectedPointIndex?.takeIf { it in points.indices }?.let { selIdx ->
+                val selLog = points[selIdx]
+                val frac = if (points.size <= 1) 0.5f else selIdx.toFloat() / (points.size - 1).toFloat()
+                val approxCenterDp = chartWidthDp * frac
+                val tooltipHalf = 58.dp
+                val clampedX = (approxCenterDp - tooltipHalf)
+                    .coerceIn(0.dp, (chartWidthDp - tooltipHalf * 2).coerceAtLeast(0.dp))
+
+                Surface(
+                    modifier = Modifier.offset { IntOffset(clampedX.roundToPx(), 0) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = zevraColors.surfaceElevated,
+                    shadowElevation = if (zevraColors.isDark) 2.dp else 4.dp
+                ) {
+                    Text(
+                        text = "${formatWeightKg(selLog.weightKg)} kg • ${selLog.date.takeLast(5)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = zevraColors.accentText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        maxLines = 1
                     )
                 }
             }
@@ -903,6 +966,57 @@ private fun WeightProgressLineChart(
                 Text(text = middleDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(text = lastDate, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(primaryBrand)
+                )
+                Text(
+                    text = "Viktkurva",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (targetWeightKg != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MacroCarbs)
+                    )
+                    Text(
+                        text = "Mållinje",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = if (selectedPointIndex == null) "Tryck på punkt för detaljer" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -936,12 +1050,15 @@ private fun WeightStatPill(
                     fontWeight = FontWeight.ExtraBold,
                     fontFeatureSettings = "tnum"
                 ),
-                color = valueColor
+                color = valueColor,
+                maxLines = 1
             )
             Text(
                 text = subtext,
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -1,6 +1,11 @@
 package com.example.ui.dashboard
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,10 +34,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DinnerDining
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.DinnerDining
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -40,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +66,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -71,6 +81,7 @@ import com.example.health.DailyActivityEnergySummary
 import com.example.ui.components.AppDatePickerDialog
 import com.example.ui.components.ZevraCard
 import com.example.ui.components.ZevraIconBadge
+import com.example.ui.components.ZevraSecondaryButton
 import com.example.ui.components.ZevraSectionHeader
 import com.example.ui.components.ZevraSubtleSurface
 import com.example.ui.components.zevraRegistrationPulse
@@ -81,8 +92,11 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MacroCarbs
 import com.example.ui.theme.MacroFat
 import com.example.ui.theme.MacroProtein
+import com.example.ui.theme.MacroWater
 import com.example.ui.theme.ZevraTheme
 import com.example.ui.util.triggerConfirmationHaptic
+import java.time.LocalTime
+import kotlin.math.roundToInt
 
 @Composable
 fun DashboardScreen(
@@ -126,7 +140,21 @@ fun DashboardScreen(
     var showCalorieBreakdown by remember { mutableStateOf(false) }
     var showPercentageInRing by remember { mutableStateOf(false) }
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    var showCustomizeDialog by remember { mutableStateOf(false) }
     val view = LocalView.current
+    val context = LocalContext.current
+    val dashboardPrefs = remember(context) {
+        context.getSharedPreferences("zevra_dashboard_prefs", Context.MODE_PRIVATE)
+    }
+    var showSmartFocusCard by remember {
+        mutableStateOf(dashboardPrefs.getBoolean("show_smart_focus", true))
+    }
+    var showWaterCard by remember {
+        mutableStateOf(dashboardPrefs.getBoolean("show_water_card", true))
+    }
+    var showRecipesCard by remember {
+        mutableStateOf(dashboardPrefs.getBoolean("show_recipes_card", true))
+    }
 
     if (showDatePickerDialog) {
         val parsedInitial = try {
@@ -282,6 +310,138 @@ fun DashboardScreen(
                                 softWrap = false,
                                 color = zevraColors.accentText
                             )
+                        }
+                    }
+                }
+            }
+
+            // Smart Daily Focus Card (contextual, customizable)
+            if (showSmartFocusCard) {
+                item(key = "smart_daily_focus") {
+                    val currentHour = remember { LocalTime.now().hour }
+                    val remainingCalories = (targetCalories - consumedCalories).coerceAtLeast(0)
+                    val remainingProtein = (targetProtein - consumedProtein.roundToInt()).coerceAtLeast(0)
+                    val suggestedMealKey = when {
+                        currentHour < 10 -> "frukost"
+                        currentHour < 15 -> "lunch"
+                        currentHour < 20 -> "middag"
+                        else -> "mellanmal"
+                    }
+
+                    data class DailyFocusAdvice(
+                        val icon: ImageVector,
+                        val tint: Color,
+                        val title: String,
+                        val body: String,
+                        val ctaLabel: String,
+                        val onCta: () -> Unit
+                    )
+
+                    val focusAdvice = when {
+                        meals.isEmpty() && currentHour < 11 -> DailyFocusAdvice(
+                            icon = Icons.Default.WbSunny,
+                            tint = MacroCarbs,
+                            title = "Redo att starta dagen",
+                            body = "Logga din frukost för att aktivera dagens kalorispårning och säkra din svit.",
+                            ctaLabel = "Logga frukost",
+                            onCta = { onLogMealCategory("frukost") }
+                        )
+                        consumedCalories > targetCalories + 150 -> DailyFocusAdvice(
+                            icon = Icons.Default.AutoAwesome,
+                            tint = CalorieOver,
+                            title = "${consumedCalories - targetCalories} kcal över dagens mål",
+                            body = "Se hur dagen fördelar sig i dagboken eller rådgör med Kostcoachen för morgondagen.",
+                            ctaLabel = "Visa dagbok",
+                            onCta = onNavigateToDiary
+                        )
+                        meals.isNotEmpty() && remainingCalories <= 200 -> DailyFocusAdvice(
+                            icon = Icons.Default.Check,
+                            tint = zevraColors.accentText,
+                            title = "Spot on mot ditt mål",
+                            body = "Du har $consumedCalories av $targetCalories kcal loggade idag. Snyggt balanserat!",
+                            ctaLabel = "Öppna dagbok",
+                            onCta = onNavigateToDiary
+                        )
+                        remainingProtein >= 30 && remainingCalories >= 250 -> DailyFocusAdvice(
+                            icon = Icons.Default.Lightbulb,
+                            tint = MacroProtein,
+                            title = "Protein i fokus idag",
+                            body = "Du har ${remainingProtein}g protein och $remainingCalories kcal kvar. Behöver du måltidstips?",
+                            ctaLabel = "Fråga Kostcoach",
+                            onCta = onOpenAiAssistant
+                        )
+                        waterMl < (targetWater * 0.45).roundToInt() && currentHour >= 12 -> DailyFocusAdvice(
+                            icon = Icons.Default.WaterDrop,
+                            tint = MacroWater,
+                            title = "Dags att fylla på vätska",
+                            body = "Du har loggat $waterMl av $targetWater ml idag. Ett glas hjälper energinivån.",
+                            ctaLabel = "+250 ml nu",
+                            onCta = {
+                                triggerConfirmationHaptic(view)
+                                onAddWater(250)
+                            }
+                        )
+                        else -> DailyFocusAdvice(
+                            icon = Icons.Default.Lightbulb,
+                            tint = zevraColors.accentText,
+                            title = "$remainingCalories kcal kvar idag",
+                            body = "Fortsätt logga dina måltider så håller du full koll på makrobalansen.",
+                            ctaLabel = "Lägg till måltid",
+                            onCta = { onLogMealCategory(suggestedMealKey) }
+                        )
+                    }
+
+                    ZevraCard(
+                        hero = false,
+                        highlighted = true,
+                        contentPadding = 14.dp,
+                        modifier = Modifier.testTag("dashboard_smart_focus_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ZevraIconBadge(
+                                icon = focusAdvice.icon,
+                                tint = focusAdvice.tint,
+                                containerColor = focusAdvice.tint.copy(alpha = 0.14f),
+                                size = 40.dp,
+                                iconSize = 20.dp,
+                                circular = true
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = focusAdvice.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = focusAdvice.body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = zevraColors.brandPrimary.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { focusAdvice.onCta() }
+                            ) {
+                                Text(
+                                    text = focusAdvice.ctaLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = zevraColors.accentText,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -507,13 +667,17 @@ fun DashboardScreen(
             }
 
             // Water Tracking Card
-            item {
-                WaterTrackingCard(
-                    currentMl = waterMl,
-                    targetMl = targetWater,
-                    onAddWater = onAddWater,
-                    onUndoWater = onUndoWater
-                )
+            if (showWaterCard) {
+                item {
+                    WaterTrackingCard(
+                        currentMl = waterMl,
+                        targetMl = targetWater,
+                        onAddWater = onAddWater,
+                        onUndoWater = onUndoWater,
+                        steps = activitySummary?.steps ?: 0L,
+                        workoutsCount = if ((activitySummary?.manualWorkoutCalories ?: 0) > 0) 1 else 0
+                    )
+                }
             }
 
             // Today's Meals Section Header
@@ -562,75 +726,89 @@ fun DashboardScreen(
             }
 
             // Recipes & AI Meal Plan Quick Card
-            item {
-                val recipesSubtitle = if (savedRecipesCount > 0) {
-                    "$savedRecipesCount sparade recept • Skapa recept eller AI-kostschema"
-                } else {
-                    "Bygg egna recept eller generera dagsschema med Gemini AI"
-                }
-                ZevraCard(
-                    modifier = Modifier.testTag("dashboard_recipes_card"),
-                    hero = true,
-                    highlighted = true,
-                    contentPadding = 16.dp,
-                    onClick = onNavigateToRecipesAndPlans
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            if (showRecipesCard) {
+                item {
+                    val recipesSubtitle = if (savedRecipesCount > 0) {
+                        "$savedRecipesCount sparade recept • Skapa recept eller AI-kostschema"
+                    } else {
+                        "Bygg egna recept eller generera dagsschema med Gemini AI"
+                    }
+                    ZevraCard(
+                        modifier = Modifier.testTag("dashboard_recipes_card"),
+                        hero = true,
+                        highlighted = true,
+                        contentPadding = 16.dp,
+                        onClick = onNavigateToRecipesAndPlans
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            ZevraIconBadge(
-                                icon = Icons.AutoMirrored.Filled.MenuBook,
-                                tint = zevraColors.accentText,
-                                containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
-                                size = 44.dp,
-                                iconSize = 22.dp
-                            )
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column {
-                                Text(
-                                    text = "Recept & AI-kostschema",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = recipesSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = zevraColors.brandPrimary,
-                            contentColor = zevraColors.onBrandPrimary
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
+                                ZevraIconBadge(
+                                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                                    tint = zevraColors.accentText,
+                                    containerColor = zevraColors.brandPrimary.copy(alpha = 0.16f),
+                                    size = 44.dp,
+                                    iconSize = 22.dp
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Öppna", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column {
+                                    Text(
+                                        text = "Recept & AI-kostschema",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = recipesSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = zevraColors.brandPrimary,
+                                contentColor = zevraColors.onBrandPrimary
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Öppna", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
+            }
+
+            // Customize Overview Button
+            item {
+                ZevraSecondaryButton(
+                    text = "Anpassa översikt",
+                    icon = Icons.Default.Tune,
+                    onClick = { showCustomizeDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_customize_button")
+                )
             }
 
             item {
@@ -639,11 +817,79 @@ fun DashboardScreen(
         }
     }
 
+    if (showCustomizeDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomizeDialog = false },
+            title = { Text("Anpassa översikt", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Välj vilka informationskort som ska visas på startsidan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    DashboardCustomizeRow(
+                        title = "Smart dagsfokus",
+                        subtitle = "Personliga råd baserade på dagens intag",
+                        checked = showSmartFocusCard,
+                        onCheckedChange = { checked ->
+                            showSmartFocusCard = checked
+                            dashboardPrefs.edit().putBoolean("show_smart_focus", checked).apply()
+                        }
+                    )
+                    DashboardCustomizeRow(
+                        title = "Vattenintag",
+                        subtitle = "Snabbloggning och vätskebehov",
+                        checked = showWaterCard,
+                        onCheckedChange = { checked ->
+                            showWaterCard = checked
+                            dashboardPrefs.edit().putBoolean("show_water_card", checked).apply()
+                        }
+                    )
+                    DashboardCustomizeRow(
+                        title = "Recept & AI-kostschema",
+                        subtitle = "Genväg till egna recept och veckomenyer",
+                        checked = showRecipesCard,
+                        onCheckedChange = { checked ->
+                            showRecipesCard = checked
+                            dashboardPrefs.edit().putBoolean("show_recipes_card", checked).apply()
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCustomizeDialog = false }) {
+                    Text("Klar", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     if (showStreakDetailsDialog) {
         StreakDetailsDialog(
             details = streakDetails,
             onDismiss = { showStreakDetailsDialog = false }
         )
+    }
+}
+
+@Composable
+private fun DashboardCustomizeRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -661,6 +907,7 @@ private fun StreakFlameBadge(
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .zevraRegistrationPulse(streakDays)
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = onActivate,
@@ -706,7 +953,7 @@ private fun StreakFlameBadge(
             text = streakDays.toString(),
             color = if (isActive) activeTextColor else mutedTextColor,
             fontSize = when {
-                streakDays >= 100 -> 10.sp
+                streakDays >= 100 -> 11.sp
                 streakDays >= 10 -> 12.sp
                 else -> 13.sp
             },
@@ -897,7 +1144,7 @@ private fun DashboardBreakdownStep(
         )
         Text(
             text = label,
-            fontSize = 10.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )

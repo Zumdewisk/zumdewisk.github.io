@@ -1,6 +1,7 @@
 package com.example.ui.recipes
 
 import android.content.Intent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -41,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +53,10 @@ import com.example.data.model.MealItem
 import com.example.data.model.PlannedMeal
 import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
+import com.example.ui.components.ZevraAiLoadingCard
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraErrorState
 import com.example.ui.components.ZevraPrimaryButton
 import com.example.ui.components.ZevraSecondaryButton
 import com.example.ui.components.ZevraSectionHeader
@@ -250,12 +254,46 @@ fun AiMealPlanTab(
             }
         }
 
+        if (isGenerating) {
+            item {
+                ZevraAiLoadingCard(
+                    title = "Skapar personligt kostschema",
+                    subtitle = "Balanserar kalorier, protein och svenska rätter..."
+                )
+            }
+        }
+
         if (!errorMessage.isNullOrBlank()) {
             item {
-                ZevraStatusBanner(
-                    visible = true,
+                val parsedCaloriesRetry = caloriesInput.toIntOrNull()?.coerceIn(minAllowedCalories, 6000)
+                ZevraErrorState(
+                    title = "Kunde inte skapa kostschema",
                     message = errorMessage ?: "",
-                    type = ZevraBannerType.Error
+                    retryLabel = if (parsedCaloriesRetry != null && !isGenerating) "Försök igen" else null,
+                    onRetry = if (parsedCaloriesRetry != null && !isGenerating) {
+                        {
+                            isGenerating = true
+                            errorMessage = null
+                            fullPlanLogged = false
+                            planLogError = null
+                            coroutineScope.launch {
+                                val result = aiNutritionService.generateDailyMealPlan(
+                                    dailyCalories = parsedCaloriesRetry,
+                                    mealsPerDay = mealsPerDay,
+                                    preferences = selectedPreferences.toList(),
+                                    customNotes = customNotes,
+                                    userProfile = userProfile
+                                )
+                                result.onSuccess { plan ->
+                                    generatedPlan = plan
+                                }.onFailure { err ->
+                                    errorMessage = err.localizedMessage
+                                        ?: "Kunde inte generera kostschema. Kontrollera nätverk och försök igen."
+                                }
+                                isGenerating = false
+                            }
+                        }
+                    } else null
                 )
             }
         }
@@ -445,12 +483,26 @@ private fun PlannedMealCard(
             )
 
             if (meal.ingredients.isNotEmpty()) {
+                var showAllIngredients by remember(meal) { mutableStateOf(meal.ingredients.size <= 3) }
+                val visibleIngredients = if (showAllIngredients) meal.ingredients else meal.ingredients.take(3)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    meal.ingredients.forEach { ing ->
+                    visibleIngredients.forEach { ing ->
                         Text(
                             text = "• ${ing.name}: ${ing.amountGrams} g (${ing.calories} kcal)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (meal.ingredients.size > 3) {
+                        Text(
+                            text = if (showAllIngredients) "Visa färre" else "Visa alla ${meal.ingredients.size} ingredienser ›",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = zevraColors.accentText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showAllIngredients = !showAllIngredients }
+                                .padding(vertical = 4.dp)
                         )
                     }
                 }

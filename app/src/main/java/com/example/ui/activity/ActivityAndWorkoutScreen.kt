@@ -82,6 +82,7 @@ import com.example.health.HealthConnectWorkoutSummary
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
 import com.example.ui.components.ZevraDateNavigator
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraPrimaryButton
 import com.example.ui.components.ZevraSecondaryButton
@@ -807,38 +808,11 @@ fun ActivityAndWorkoutScreen(
 
             if (manualWorkouts.isEmpty() && externalHcWorkouts.isEmpty()) {
                 item {
-                    ZevraSubtleSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = zevraColors.surfaceSubtle,
-                        radius = 16.dp
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ZevraIconBadge(
-                                icon = Icons.Default.FitnessCenter,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                containerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f),
-                                size = 44.dp,
-                                iconSize = 22.dp,
-                                circular = true
-                            )
-                            Text(
-                                text = "Inga träningspass loggade denna dag",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Logga ett pass ovan eller synka från Health Connect.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    ZevraEmptyState(
+                        icon = Icons.Default.FitnessCenter,
+                        title = "Inga träningspass loggade denna dag",
+                        description = "Logga ett pass ovan eller synka från Health Connect."
+                    )
                 }
             } else {
                 items(manualWorkouts, key = { "manual_${it.logId.ifBlank { it.id }}" }) { workout ->
@@ -895,7 +869,7 @@ private fun EnergyBreakdownPill(
         )
         Text(
             text = suffix,
-            fontSize = 10.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

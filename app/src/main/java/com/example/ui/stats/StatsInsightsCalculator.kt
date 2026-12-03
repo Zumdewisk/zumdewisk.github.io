@@ -25,7 +25,8 @@ object StatsInsightsCalculator {
         targetProteinG: Int,
         weightLogs: List<WeightLog>,
         isMonthly: Boolean,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        isYearly: Boolean = false
     ): PeriodInsightsSummary {
         val totalDays = daySummaries.size.coerceAtLeast(1)
         val loggedDays = daySummaries.filter { it.calories > 0 }
@@ -36,19 +37,29 @@ object StatsInsightsCalculator {
             0
         }
 
-        val title = if (isMonthly) "Månadsinsikt i klartext" else "Veckoinsikt i klartext"
+        val title = when {
+            isYearly -> "Årsinsikt i klartext"
+            isMonthly -> "Månadsinsikt i klartext"
+            else -> "Veckoinsikt i klartext"
+        }
 
         val proteinSummaryLine = if (loggedDays.isEmpty()) {
-            if (isMonthly) {
-                "Logga måltider för att se din månadsinsikt."
-            } else {
-                "Logga måltider för att se din veckoinsikt."
+            when {
+                isYearly -> "Logga måltider för att se din årsinsikt."
+                isMonthly -> "Logga måltider för att se din månadsinsikt."
+                else -> "Logga måltider för att se din veckoinsikt."
             }
+        } else if (isYearly) {
+            "Du nådde ditt proteinmål $proteinGoalDays av ${loggedDays.size} aktiva månader."
         } else {
             "Du nådde ditt proteinmål $proteinGoalDays av $totalDays dagar."
         }
 
-        val cutoffDateStr = today.minusDays((totalDays - 1).toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val cutoffDateStr = if (isYearly) {
+            today.minusMonths(11).withDayOfMonth(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        } else {
+            today.minusDays((totalDays - 1).toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        }
         val sortedWeights = weightLogs.sortedBy { it.date }
         val periodWeights = sortedWeights.filter { it.date >= cutoffDateStr }
 

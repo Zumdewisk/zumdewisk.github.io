@@ -1,7 +1,10 @@
 package com.example.ui.scanner
 
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -71,6 +77,7 @@ import com.example.data.repository.AiNutritionService
 import com.example.data.repository.StorageRepository
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraMacroPill
 import com.example.ui.components.ZevraPrimaryButton
@@ -140,6 +147,11 @@ fun MealAnalysisReviewScreen(
 
     // Dynamic totals recalculated from the current ingredients
     val totalCalories = ingredients.sumOf { it.calories }
+    val animatedTotalCalories by animateIntAsState(
+        targetValue = totalCalories,
+        animationSpec = tween(durationMillis = 280),
+        label = "review_total_kcal"
+    )
     val totalProtein = ingredients.sumOf { it.protein }
     val totalCarbs = ingredients.sumOf { it.carbs }
     val totalFat = ingredients.sumOf { it.fat }
@@ -184,7 +196,7 @@ fun MealAnalysisReviewScreen(
                     )
 
                     ZevraPrimaryButton(
-                        text = "Spara i matdagboken ($totalCalories kcal)",
+                        text = "Spara i matdagboken ($animatedTotalCalories kcal)",
                         loadingText = "Sparar i matdagboken...",
                         isLoading = isSaving,
                         enabled = !isSaving,
@@ -446,12 +458,35 @@ fun MealAnalysisReviewScreen(
 
             // Nutrition Summary Banner
             item {
+                val (confidenceLabel, confidenceBg, confidenceFg) = when (initialAnalysis.confidence) {
+                    "high" -> Triple("Hög säkerhet", zevraColors.successContainer, zevraColors.onSuccessContainer)
+                    "low" -> Triple("Osäker uppskattning", zevraColors.warningContainer, zevraColors.onWarningContainer)
+                    else -> Triple("Medelsäkerhet", zevraColors.surfaceTint, zevraColors.accentText)
+                }
                 ZevraCard(hero = true, highlighted = true) {
-                    Text(
-                        text = "Näringsinnehåll för hela måltiden",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Näringsinnehåll",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = confidenceBg
+                        ) {
+                            Text(
+                                text = confidenceLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = confidenceFg,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -459,7 +494,7 @@ fun MealAnalysisReviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ZevraMacroPill(label = "Kalorier", value = "$totalCalories kcal", color = zevraColors.accentText, modifier = Modifier.weight(1f))
+                        ZevraMacroPill(label = "Kalorier", value = "$animatedTotalCalories kcal", color = zevraColors.accentText, modifier = Modifier.weight(1f))
                         ZevraMacroPill(label = "Protein", value = "${kotlin.math.round(totalProtein).toInt()}g", color = zevraColors.protein, modifier = Modifier.weight(1f))
                         ZevraMacroPill(label = "Kolhydr.", value = "${kotlin.math.round(totalCarbs).toInt()}g", color = zevraColors.carbs, modifier = Modifier.weight(1f))
                         ZevraMacroPill(label = "Fett", value = "${kotlin.math.round(totalFat).toInt()}g", color = zevraColors.fat, modifier = Modifier.weight(1f))
@@ -482,7 +517,7 @@ fun MealAnalysisReviewScreen(
             item {
                 ZevraSectionHeader(
                     title = "Identifierade livsmedel (${ingredients.size})",
-                    subtitle = "Tryck på pennan för att finjustera gram",
+                    subtitle = "Justera snabbt med −10g / +10g eller tryck på pennan",
                     trailing = {
                         ZevraSecondaryButton(
                             text = "Lägg till",
@@ -493,13 +528,29 @@ fun MealAnalysisReviewScreen(
                 )
             }
 
-            // Ingredients List
-            itemsIndexed(ingredients) { index, item ->
-                IngredientEditCard(
-                    ingredient = item,
-                    onEdit = { editingIngredientIndex = index },
-                    onDelete = { ingredients.removeAt(index) }
-                )
+            // Ingredients List or Empty State
+            if (ingredients.isEmpty()) {
+                item {
+                    ZevraEmptyState(
+                        icon = Icons.Default.Restaurant,
+                        title = "Inga ingredienser i måltiden",
+                        description = "Lägg till ett livsmedel manuellt eller låt AI:n göra en ny bedömning.",
+                        actionLabel = "Lägg till ingrediens",
+                        onAction = { showAddIngredientDialog = true }
+                    )
+                }
+            } else {
+                itemsIndexed(ingredients) { index, item ->
+                    IngredientEditCard(
+                        ingredient = item,
+                        onAdjustGrams = { delta ->
+                            val newGrams = (item.amountGrams + delta).coerceAtLeast(5)
+                            ingredients[index] = recalculateIngredientForGrams(item, newGrams)
+                        },
+                        onEdit = { editingIngredientIndex = index },
+                        onDelete = { ingredients.removeAt(index) }
+                    )
+                }
             }
 
             item {
@@ -702,72 +753,141 @@ fun MealAnalysisReviewScreen(
     }
 }
 
+private fun recalculateIngredientForGrams(item: FoodIngredient, newGrams: Int): FoodIngredient {
+    val safeGrams = newGrams.coerceAtLeast(1)
+    val hasDbMatch = SwedishFoodDatabase.findBestMatch(item.name) != null
+    return if (!hasDbMatch && item.amountGrams > 0 && item.calories > 0) {
+        val ratio = safeGrams.toDouble() / item.amountGrams.toDouble()
+        item.copy(
+            amountGrams = safeGrams,
+            calories = kotlin.math.round(item.calories * ratio).toInt(),
+            protein = kotlin.math.round(item.protein * ratio * 10.0) / 10.0,
+            carbs = kotlin.math.round(item.carbs * ratio * 10.0) / 10.0,
+            fat = kotlin.math.round(item.fat * ratio * 10.0) / 10.0,
+            fiber = kotlin.math.round(item.fiber * ratio * 10.0) / 10.0,
+            sugar = kotlin.math.round(item.sugar * ratio * 10.0) / 10.0,
+            salt = kotlin.math.round(item.salt * ratio * 100.0) / 100.0,
+            isEstimated = false
+        )
+    } else {
+        SwedishFoodDatabase.calculateNutritionForFood(
+            name = item.name,
+            weightGrams = safeGrams,
+            confidence = item.confidence
+        ).copy(isEstimated = false)
+    }
+}
+
 @Composable
 private fun IngredientEditCard(
     ingredient: FoodIngredient,
+    onAdjustGrams: (Int) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val zevraColors = ZevraTheme.colors
     ZevraCard(contentPadding = 12.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = ingredient.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (ingredient.isEstimated) "~${ingredient.amountGrams}g" else "${ingredient.amountGrams}g",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = zevraColors.accentText,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(zevraColors.surfaceTint)
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = ingredient.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (ingredient.isEstimated) "~${ingredient.amountGrams}g" else "${ingredient.amountGrams}g",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = zevraColors.accentText,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(zevraColors.surfaceTint)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
 
-                if (ingredient.isEstimated) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                    if (ingredient.isEstimated) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Uppskattad portion (${(ingredient.confidence * 100).toInt()} % säkerhet)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
                     Text(
-                        text = "Uppskattad portion (${(ingredient.confidence * 100).toInt()} % säkerhet) • Tryck på pennan för att ändra",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "${ingredient.calories} kcal • P: ${com.example.ui.util.formatMacroDecimal(ingredient.protein)}g • K: ${com.example.ui.util.formatMacroDecimal(ingredient.carbs)}g • F: ${com.example.ui.util.formatMacroDecimal(ingredient.fat)}g",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "${ingredient.calories} kcal • P: ${com.example.ui.util.formatMacroDecimal(ingredient.protein)}g • K: ${com.example.ui.util.formatMacroDecimal(ingredient.carbs)}g • F: ${com.example.ui.util.formatMacroDecimal(ingredient.fat)}g",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Ändra mängd",
+                            tint = zevraColors.accentText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Ta bort",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
 
-            Row {
-                IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Ändra mängd",
-                        tint = zevraColors.accentText,
-                        modifier = Modifier.size(18.dp)
-                    )
+            // Quick gram steppers for intuitive one-tap portion adjustments
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = zevraColors.surfaceSubtle,
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onAdjustGrams(-10) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("10 g", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Ta bort",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = zevraColors.surfaceTint,
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onAdjustGrams(10) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp), tint = zevraColors.accentText)
+                        Text("10 g", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = zevraColors.accentText)
+                    }
                 }
             }
         }

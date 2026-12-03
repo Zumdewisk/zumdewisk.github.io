@@ -4,7 +4,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -14,6 +20,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +40,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,6 +61,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,11 +70,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -109,11 +127,27 @@ fun ZevraCard(
     }
     val padding = contentPadding ?: if (hero) spacing.cardPaddingLarge else spacing.cardPadding
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed) 0.986f else 1f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "zevra_card_press_scale"
+    )
+
     val cardModifier = if (onClick != null) {
         modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick
+            )
     } else {
         modifier.fillMaxWidth()
     }
@@ -123,7 +157,7 @@ fun ZevraCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = resolvedBg),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (colors.isDark) 0.dp else 1.dp
+            defaultElevation = if (colors.isDark) 0.dp else if (hero) 2.dp else 1.dp
         ),
         border = border
     ) {
@@ -678,5 +712,362 @@ fun Modifier.zevraRegistrationPulse(triggerKey: Any?): Modifier = composed {
     this.graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
+    }
+}
+
+/**
+ * Collapsible section card to reduce cognitive load for secondary details while preserving instant access.
+ */
+@Composable
+fun ZevraCollapsibleCard(
+    title: String,
+    subtitle: String? = null,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    leadingTint: Color = ZevraTheme.colors.accentText,
+    summaryBadge: String? = null,
+    highlighted: Boolean = false,
+    containerColor: Color? = null,
+    headerTestTag: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = ZevraTheme.colors
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "collapsible_chevron"
+    )
+
+    ZevraCard(
+        modifier = modifier,
+        hero = false,
+        highlighted = highlighted,
+        containerColor = containerColor,
+        contentPadding = 16.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (expanded) "Dölj $title" else "Visa $title",
+                    onClick = onToggle
+                )
+                .let { if (headerTestTag != null) it.testTag(headerTestTag) else it }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$title, ${if (expanded) "utfälld" else "hopfälld"}"
+                },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (leadingIcon != null) {
+                    ZevraIconBadge(
+                        icon = leadingIcon,
+                        tint = leadingTint,
+                        containerColor = leadingTint.copy(alpha = 0.14f),
+                        size = 38.dp,
+                        iconSize = 19.dp
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (!summaryBadge.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surfaceTint
+                    ) {
+                        Text(
+                            text = summaryBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accentText,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Fäll ihop" else "Fäll ut",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(190, easing = FastOutSlowInEasing)) + fadeOut(tween(140))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Crafted empty state card/panel with icon badge, guidance copy, and optional action button.
+ */
+@Composable
+fun ZevraEmptyState(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    iconTint: Color = ZevraTheme.colors.accentText,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    actionTestTag: String? = null
+) {
+    val colors = ZevraTheme.colors
+    ZevraSubtleSurface(
+        color = colors.surfaceSubtle,
+        radius = ZevraTheme.radii.cardHero,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ZevraIconBadge(
+                icon = icon,
+                tint = iconTint,
+                containerColor = iconTint.copy(alpha = 0.14f),
+                size = 52.dp,
+                iconSize = 26.dp,
+                circular = true
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                ZevraSecondaryButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    contentColor = iconTint,
+                    modifier = Modifier.let { if (actionTestTag != null) it.testTag(actionTestTag) else it }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Crafted error state card with clear recovery / retry CTA.
+ */
+@Composable
+fun ZevraErrorState(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    retryLabel: String? = "Försök igen",
+    onRetry: (() -> Unit)? = null,
+    retryTestTag: String? = null
+) {
+    ZevraSubtleSurface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        radius = ZevraTheme.radii.card,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZevraIconBadge(
+                    icon = Icons.Default.ErrorOutline,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f),
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                    circular = true
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.90f)
+                    )
+                }
+            }
+            if (!retryLabel.isNullOrBlank() && onRetry != null) {
+                Button(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onErrorContainer,
+                        contentColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .let { if (retryTestTag != null) it.testTag(retryTestTag) else it }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(retryLabel, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Lightweight horizontal shimmer skeleton bar for AI and async loading states.
+ */
+@Composable
+fun ZevraShimmerBox(
+    modifier: Modifier = Modifier,
+    radius: Dp = 12.dp
+) {
+    val colors = ZevraTheme.colors
+    val transition = rememberInfiniteTransition(label = "zevra_shimmer")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_shift"
+    )
+    val base = colors.surfaceSubtle
+    val highlight = if (colors.isDark) colors.surfaceElevated else Color.White.copy(alpha = 0.85f)
+    val brush = Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(shift - 320f, 0f),
+        end = Offset(shift, 120f)
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(radius))
+            .background(brush)
+    )
+}
+
+/**
+ * Polished AI loading skeleton card used during Gemini analysis or meal-plan generation.
+ */
+@Composable
+fun ZevraAiLoadingCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = ZevraTheme.colors
+    ZevraCard(
+        hero = true,
+        highlighted = true,
+        modifier = modifier
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ZevraIconBadge(
+                    icon = Icons.Default.AutoAwesome,
+                    tint = colors.accentText,
+                    containerColor = colors.brandPrimary.copy(alpha = 0.16f),
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    circular = true
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.brandPrimary
+                )
+            }
+            ZevraShimmerBox(modifier = Modifier.fillMaxWidth().height(16.dp), radius = 8.dp)
+            ZevraShimmerBox(modifier = Modifier.fillMaxWidth(0.78f).height(16.dp), radius = 8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ZevraShimmerBox(modifier = Modifier.weight(1f).height(44.dp), radius = 14.dp)
+                ZevraShimmerBox(modifier = Modifier.weight(1f).height(44.dp), radius = 14.dp)
+                ZevraShimmerBox(modifier = Modifier.weight(1f).height(44.dp), radius = 14.dp)
+            }
+        }
     }
 }

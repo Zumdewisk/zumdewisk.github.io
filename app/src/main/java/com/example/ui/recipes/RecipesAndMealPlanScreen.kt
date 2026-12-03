@@ -61,6 +61,7 @@ import com.example.data.model.UserProfile
 import com.example.data.repository.AiNutritionService
 import com.example.ui.components.ZevraBannerType
 import com.example.ui.components.ZevraCard
+import com.example.ui.components.ZevraEmptyState
 import com.example.ui.components.ZevraIconBadge
 import com.example.ui.components.ZevraPrimaryButton
 import com.example.ui.components.ZevraSegmentTab
@@ -258,32 +259,13 @@ private fun MyRecipesTab(
 
         if (recipes.isEmpty()) {
             item {
-                ZevraCard(hero = true) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ZevraIconBadge(
-                            icon = Icons.AutoMirrored.Filled.MenuBook,
-                            tint = zevraColors.accentText,
-                            containerColor = zevraColors.brandPrimary.copy(alpha = 0.14f),
-                            size = 48.dp,
-                            iconSize = 24.dp,
-                            circular = true
-                        )
-                        Text(
-                            text = "Inga sparade recept ännu",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Bygg egna favoriträtter av svenska livsmedel, ange antal portioner och få kalorier samt makron per portion automatiskt.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                ZevraEmptyState(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    title = "Inga sparade recept ännu",
+                    description = "Bygg egna favoriträtter av svenska livsmedel, ange antal portioner och få kalorier samt makron per portion automatiskt.",
+                    actionLabel = "Skapa nytt recept",
+                    onAction = onCreateNew
+                )
             }
         } else {
             items(recipes, key = { it.recipeId.ifBlank { it.id } }) { recipe ->
